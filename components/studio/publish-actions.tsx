@@ -23,6 +23,7 @@ import { useLocale } from '@/hooks/use-locale';
 import { useLocalizedRouter } from '@/hooks/use-localized-router';
 import { publishDraft, unpublishDraft } from '@/lib/actions/posts';
 import type { PostVisibility } from '@/lib/db/schema';
+import type { AuthorDisplaySettings } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { getPostPath } from '@/lib/posts/post-path';
 import type { StudioDraft } from '@/lib/studio/queries';
@@ -116,7 +117,10 @@ const PublishActions = ({
     setOpenDialog('publish');
   };
 
-  const handlePublish = async (visibility: PostVisibility) => {
+  const handlePublish = async (
+    visibility: PostVisibility,
+    authorDisplay: AuthorDisplaySettings,
+  ) => {
     if (!draft || !editor || isPending) {
       return;
     }
@@ -141,6 +145,7 @@ const PublishActions = ({
         JSON.stringify(editor.getJSON()),
         visibility,
         locale,
+        authorDisplay,
       );
 
       if (result.status === 'published') {
@@ -283,18 +288,21 @@ const PublishActions = ({
           )}
         </div>
       )}
-      {openDialog === 'publish' && (
+      {openDialog === 'publish' && draft && (
         <PublishDialog
           isRepublish={primary === 'republish'}
           initialVisibility={
             publishState.post?.visibility ?? DEFAULT_VISIBILITY
           }
+          author={draft.publishAuthor}
           isPrivateRepository={repository.isPrivate}
           blankCount={content.blankCount}
           hasNoTitle={content.hasNoTitle}
           failure={failure}
           isPending={isPending}
-          onSubmit={(visibility) => void handlePublish(visibility)}
+          onSubmit={(visibility, authorDisplay) =>
+            void handlePublish(visibility, authorDisplay)
+          }
           onClose={closeDialog}
         />
       )}

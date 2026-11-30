@@ -4,6 +4,7 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
 import { db } from '@/lib/db';
 import { draft, post, user, type PostVisibility } from '@/lib/db/schema';
+import { resolvePostAuthor, type PostAuthor } from '@/lib/posts/author-display';
 import type { Locale } from '@/lib/i18n/config';
 import {
   POST_LIST_PAGE_SIZE,
@@ -22,8 +23,8 @@ export interface PublishedPost {
   updatedAt: Date;
   // 임시 조치된 글 (상세에서 내용 대신 안내만 보여 줌)
   isBanned: boolean;
-  // githubLogin: 작성자 GitHub 프로필 링크용 (기존 사용자는 채우기 전까지 null)
-  author: { name: string; image: string | null; githubLogin: string | null };
+  // 게시할 때 고른 표시 설정을 적용한 작성자 (사진·프로필 링크는 숨겼으면 null)
+  author: PostAuthor;
   // 기술 태그 (키워드, article:tag, 구조화 데이터용)
   tags: string[];
 }
@@ -50,6 +51,9 @@ export const getPublishedPost = cache(
         authorName: user.name,
         authorImage: user.image,
         authorGithubLogin: user.githubLogin,
+        authorDisplay: post.authorDisplay,
+        authorNickname: post.authorNickname,
+        showAuthorProfile: post.showAuthorProfile,
       })
       .from(post)
       .innerJoin(user, eq(post.userId, user.id))
@@ -62,6 +66,9 @@ export const getPublishedPost = cache(
       authorName,
       authorImage,
       authorGithubLogin,
+      authorDisplay,
+      authorNickname,
+      showAuthorProfile,
       content,
       bannedAt,
       ...rest
@@ -71,11 +78,18 @@ export const getPublishedPost = cache(
       ...rest,
       content: content as JSONContent,
       isBanned: bannedAt !== null,
-      author: {
-        name: authorName,
-        image: authorImage,
-        githubLogin: authorGithubLogin,
-      },
+      author: resolvePostAuthor(
+        {
+          name: authorName,
+          image: authorImage,
+          githubLogin: authorGithubLogin,
+        },
+        {
+          mode: authorDisplay,
+          nickname: authorNickname,
+          showProfile: showAuthorProfile,
+        },
+      ),
     };
   },
 );

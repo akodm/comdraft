@@ -13,7 +13,7 @@ const post = (overrides: Partial<PublishedPost> = {}): PublishedPost => ({
   publishedAt: new Date('2026-11-01T00:00:00Z'),
   updatedAt: new Date('2026-11-02T00:00:00Z'),
   isBanned: false,
-  author: { name: '작성자', image: null, githubLogin: null },
+  author: { name: '작성자', image: null, profileUrl: null },
   tags: [],
   ...overrides,
 });

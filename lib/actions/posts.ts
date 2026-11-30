@@ -18,6 +18,10 @@ import {
   scheduleDraftImageCleanup,
 } from '@/lib/images/cleanup';
 import { parseImagePath, removeDisallowedImages } from '@/lib/images/rules';
+import {
+  parseAuthorDisplay,
+  type AuthorDisplaySettings,
+} from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { createPostId } from '@/lib/posts/post-id';
 import { buildPostValues, parsePostVisibility } from '@/lib/posts/post-values';
@@ -39,7 +43,7 @@ export type PublishDraftResult =
   // 아직 채우지 않은 빈칸이 남아 있음
   | { status: 'has_blanks'; count: number }
   | { status: 'no_title' }
-  // 본문 형식이나 공개 범위, 언어가 올바르지 않음
+  // 본문 형식이나 공개 범위, 언어, 작성자 표시가 올바르지 않음
   | { status: 'invalid' }
   // AI 작성 중이라 편집 잠금
   | { status: 'locked' }
@@ -50,7 +54,8 @@ export type PublishDraftResult =
  * - 화면 내용 그대로 게시되도록 초안 본문도 함께 저장 (잠금 조건은 자동 저장과 같음)
  * - 초안에는 편집기 본문 그대로, 게시글에는 정리한 본문 스냅샷을 저장
  * - 다시 게시하면 같은 게시글 행을 갱신: id 와 처음 게시한 시각은 유지
- * - 서버 액션 인자는 신뢰할 수 없으므로 공개 범위와 언어를 직접 확인
+ * - 서버 액션 인자는 신뢰할 수 없으므로 공개 범위와 언어, 작성자 표시를 직접 확인
+ * - 작성자 표시(이름 방식, 별명, 프로필 사진·링크)는 글마다 저장하고 다시 게시하면 새로 고른 값으로 바꿈
  * - 이미지는 초안 본문과 게시글 모두 그 사용자의 공개 버킷 주소만 남김
  * - 바뀌기 전 초안 본문, 새 초안·게시글 본문에 든 이미지는 같은 트랜잭션에서 마지막 사용 시각을 갱신
  * - 게시 후 응답 뒤에 쓰지 않는 이미지를 정리 (게시글 본문의 이미지도 쓰는 것으로 셈)
@@ -62,12 +67,14 @@ export async function publishDraft(
   contentJson: string,
   visibility: PostVisibility,
   locale: Locale,
+  authorDisplay: AuthorDisplaySettings,
 ): Promise<PublishDraftResult> {
   const { user } = await requireSession();
   const parsed = parseDraftDocument(contentJson);
   const checkedVisibility = parsePostVisibility(visibility);
+  const checkedAuthor = parseAuthorDisplay(authorDisplay);
 
-  if (!parsed || !checkedVisibility || !isLocale(locale)) {
+  if (!parsed || !checkedVisibility || !checkedAuthor || !isLocale(locale)) {
     return { status: 'invalid' };
   }
 
@@ -128,6 +135,11 @@ export async function publishDraft(
 
       // 초안 태그를 게시글로 복사 (다시 게시하면 그때의 초안 태그로 바꿈)
       const tags = normalizeTags(updated.tags);
+      const author = {
+        authorDisplay: checkedAuthor.mode,
+        authorNickname: checkedAuthor.nickname,
+        showAuthorProfile: checkedAuthor.showProfile,
+      };
       const [published] = await tx
         .insert(post)
         .values({
@@ -135,6 +147,7 @@ export async function publishDraft(
           draftId,
           userId: user.id,
           ...values,
+          ...author,
           tags,
         })
         .onConflictDoUpdate({
@@ -146,6 +159,7 @@ export async function publishDraft(
             content: values.content,
             visibility: values.visibility,
             locale: values.locale,
+            ...author,
             tags,
             updatedAt: sql`now()`,
           },

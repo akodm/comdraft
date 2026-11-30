@@ -13,8 +13,6 @@ import { getSession } from '@/lib/auth/session';
 import { formatDate } from '@/lib/dashboard/format';
 import { localizedPermanentRedirect } from '@/lib/i18n/request';
 import { getLocale, initLingui } from '@/lib/i18n/server';
-import { isGithubAvatar } from '@/lib/posts/avatar';
-import { getGithubProfileUrl } from '@/lib/posts/github-profile';
 import { buildPostMetadata, getSiteOrigin } from '@/lib/posts/metadata';
 import { buildBlogPostingJsonLd, serializeJsonLd } from '@/lib/seo/json-ld';
 import { localizePath } from '@/lib/i18n/config';
@@ -93,8 +91,8 @@ export default async function PostPage({ params }: PostPageProps) {
   }
 
   const isRepublished = post.updatedAt.getTime() > post.publishedAt.getTime();
-  // 작성자 GitHub 아이디가 있으면 아바타·이름을 GitHub 프로필 새 탭 링크로
-  const authorProfileUrl = getGithubProfileUrl(post.author.githubLogin);
+  // 글쓴이가 프로필을 보이기로 했으면 아바타·이름을 GitHub 프로필 새 탭 링크로
+  const authorProfileUrl = post.author.profileUrl;
   // 검색 결과의 글 정보 (schema.org BlogPosting, 대표 주소는 게시할 때의 언어 기준)
   const origin = getSiteOrigin();
   const canonicalUrl =
@@ -119,7 +117,7 @@ export default async function PostPage({ params }: PostPageProps) {
   );
   const author = (
     <>
-      {isGithubAvatar(post.author.image) && (
+      {post.author.image && (
         <Image
           src={post.author.image}
           alt=""
