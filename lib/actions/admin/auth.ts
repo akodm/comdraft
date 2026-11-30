@@ -6,8 +6,8 @@ import { adminAccount, adminSession } from '@/lib/db/schema/admin';
 import { logAdminAction } from '@/lib/admin/audit';
 import {
   redirectToAdmin,
-  requireAdminKey,
   requireAdminPasswordStep,
+  requireAdminRequest,
 } from '@/lib/admin/guard';
 import {
   classifyUnreserved,
@@ -137,7 +137,7 @@ export async function loginAdmin(
   _prev: AdminLoginState,
   formData: FormData,
 ): Promise<AdminLoginState> {
-  const key = requireAdminKey();
+  const key = await requireAdminRequest();
   const loginId = readField(formData, 'loginId').trim();
   const password = readField(formData, 'password');
   const { ipAddress } = await getAdminClientInfo();
@@ -186,8 +186,8 @@ export async function changeAdminPassword(
   _prev: AdminPasswordState,
   formData: FormData,
 ): Promise<AdminPasswordState> {
+  const key = await requireAdminRequest();
   const session = await requireAdminPasswordStep();
-  const key = requireAdminKey();
   const password = readField(formData, 'password');
   const confirm = readField(formData, 'confirm');
   const validation = validateNewPassword(session.loginId, password, confirm);
@@ -252,8 +252,8 @@ export async function changeAdminPassword(
 
 // 어드민 로그아웃 (세션 행·쿠키 삭제 후 로그인 화면으로)
 export async function logoutAdmin(): Promise<void> {
+  const key = await requireAdminRequest();
   const session = await requireAdminPasswordStep();
-  const key = requireAdminKey();
 
   await endAdminSession(session.sessionId);
   await logAdminAction({

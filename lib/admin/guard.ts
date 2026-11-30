@@ -2,8 +2,14 @@ import 'server-only';
 // adminPath 가 이미 로케일 접두사를 붙이므로 여기서만 redirect 를 직접 사용
 // eslint-disable-next-line no-restricted-imports
 import { forbidden, redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { getRequestLocale } from '@/lib/i18n/request';
-import { adminPath, isValidAdminKey } from '@/lib/admin/path-key';
+import {
+  ADMIN_REQUEST_HEADER,
+  adminPath,
+  isValidAdminKey,
+  matchesAdminKey,
+} from '@/lib/admin/path-key';
 import { type AdminAction, canPerform } from '@/lib/admin/roles';
 import { type AdminSessionContext, getAdminSession } from '@/lib/admin/session';
 
@@ -12,6 +18,22 @@ export function requireAdminKey(): string {
   const key = process.env.ADMIN_PATH_KEY;
 
   if (!isValidAdminKey(key)) {
+    forbidden();
+  }
+
+  return key;
+}
+
+/**
+ * 어드민 세션 없이 부를 수 있는 서버 액션(로그인) 전용: 어드민 주소(키 확인)를 거친 요청인지 확인
+ * - 서버 액션은 액션 ID만 알면 어느 주소로든 보낼 수 있어서, 주소 키 검사를 건너뛸 수 있음
+ * - proxy 가 키를 확인한 요청에만 붙인 헤더가 실제 키와 같아야 통과
+ */
+export async function requireAdminRequest(): Promise<string> {
+  const key = requireAdminKey();
+  const forwarded = (await headers()).get(ADMIN_REQUEST_HEADER) ?? '';
+
+  if (!matchesAdminKey(forwarded, key)) {
     forbidden();
   }
 

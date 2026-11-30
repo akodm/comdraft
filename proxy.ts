@@ -11,7 +11,10 @@ import {
   splitLocalePath,
   type Locale,
 } from '@/lib/i18n/config';
-import { getAdminPathDecision } from '@/lib/admin/path-key';
+import {
+  ADMIN_REQUEST_HEADER,
+  getAdminPathDecision,
+} from '@/lib/admin/path-key';
 import {
   isPostDetailPath,
   VIEWER_COOKIE,
@@ -95,6 +98,13 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
 
   requestHeaders.set(LOCALE_HEADER, locale);
+
+  // 주소 키를 확인한 어드민 요청 표시 (로그인 액션이 이 요청만 받음, 바깥에서 보낸 값은 항상 지움)
+  requestHeaders.delete(ADMIN_REQUEST_HEADER);
+
+  if (adminDecision === 'allow' && process.env.ADMIN_PATH_KEY) {
+    requestHeaders.set(ADMIN_REQUEST_HEADER, process.env.ADMIN_PATH_KEY);
+  }
 
   // 마지막 방문 로케일 쿠키는 여기서 쓰지 않음 (LinguiClientProvider 가 실제 렌더링된 로케일로 기록)
   // → Next 가 proxy 실행 전에 next-router-prefetch 등 RSC 헤더를 제거해 prefetch 요청을 구분할 수 없고,

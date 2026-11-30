@@ -3,3 +3,7 @@ allowBuilds:
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - dopus@0.6.1
+# 보안 패치가 나온 하위 의존성을 고친 버전으로 올림 (@vercel/blob 이 아직 옛 버전을 고정)
+overrides:
+  'undici@<6.29.1': ^6.29.1
+  '@vercel/cli-config>zod': ^4.6.6
