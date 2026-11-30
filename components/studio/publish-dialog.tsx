@@ -5,11 +5,19 @@ import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import DialogFrame from '@/components/shared/dialog-frame';
+import PublishAuthorFields from '@/components/studio/publish-author-fields';
 import {
   BRAND_BUTTON_CLASS,
   OUTLINE_BUTTON_CLASS,
 } from '@/components/studio/studio-styles';
 import type { PostVisibility } from '@/lib/db/schema';
+import {
+  getNicknameProblem,
+  normalizeAuthorNickname,
+  toAuthorDisplayDraft,
+  type AuthorDisplaySettings,
+} from '@/lib/posts/author-display';
+import type { PublishAuthor } from '@/lib/studio/queries';
 
 // 게시 창 안에 보이는 실패 사유 (서버 응답과 요청 실패)
 export type PublishFailure =
@@ -52,6 +60,8 @@ interface PublishDialogProps {
   isRepublish: boolean;
   // 처음 선택돼 있을 공개 범위 (다시 게시면 현재 값)
   initialVisibility: PostVisibility;
+  // 작성자 표시 미리보기용 GitHub 정보와 처음 선택돼 있을 설정
+  author: PublishAuthor;
   // 비공개 저장소의 초안이면 코드가 공개된다는 경고를 보임
   isPrivateRepository: boolean;
   // 본문에 남은 빈칸 노드 수 (채웠든 아니든 하나라도 있으면 게시할 수 없음)
@@ -60,17 +70,21 @@ interface PublishDialogProps {
   hasNoTitle: boolean;
   failure: PublishFailure | null;
   isPending: boolean;
-  onSubmit: (visibility: PostVisibility) => void;
+  onSubmit: (
+    visibility: PostVisibility,
+    authorDisplay: AuthorDisplaySettings,
+  ) => void;
   onClose: () => void;
 }
 
 /**
- * 게시 확인 창: 공개 범위 선택, 비공개 저장소 경고, 게시할 수 없는 사유 표시
- * - 열 때마다 새로 마운트되어 공개 범위 선택이 초기화됨
+ * 게시 확인 창: 공개 범위·작성자 표시 선택, 비공개 저장소 경고, 게시할 수 없는 사유 표시
+ * - 열 때마다 새로 마운트되어 선택이 초기화됨
  */
 const PublishDialog = ({
   isRepublish,
   initialVisibility,
+  author,
   isPrivateRepository,
   blankCount,
   hasNoTitle,
@@ -81,7 +95,12 @@ const PublishDialog = ({
 }: PublishDialogProps) => {
   const { t, i18n } = useLingui();
   const [visibility, setVisibility] = useState(initialVisibility);
+  const [authorDraft, setAuthorDraft] = useState(() =>
+    toAuthorDisplayDraft(author.initial),
+  );
   const hasBlanks = blankCount > 0;
+  const hasNicknameProblem = getNicknameProblem(authorDraft) !== null;
+  const cannotSubmit = hasBlanks || hasNoTitle || hasNicknameProblem;
   const reason: PublishFailure | null =
     failure ?? (!hasBlanks && hasNoTitle ? 'no_title' : null);
 
@@ -95,8 +114,15 @@ const PublishDialog = ({
         onSubmit={(event) => {
           event.preventDefault();
 
-          if (!isPending && !hasBlanks && !hasNoTitle) {
-            onSubmit(visibility);
+          if (!isPending && !cannotSubmit) {
+            onSubmit(visibility, {
+              mode: authorDraft.mode,
+              nickname:
+                authorDraft.mode === 'nickname'
+                  ? normalizeAuthorNickname(authorDraft.nickname)
+                  : null,
+              showProfile: authorDraft.showProfile,
+            });
           }
         }}
         className="flex flex-col gap-6"
@@ -135,6 +161,11 @@ const PublishDialog = ({
             </label>
           ))}
         </fieldset>
+        <PublishAuthorFields
+          identity={author.identity}
+          value={authorDraft}
+          onChange={setAuthorDraft}
+        />
         {isPrivateRepository && (
           <p className="text-[12px] leading-[1.6] break-keep text-danger">
             <Trans>비공개 저장소의 코드가 본문에 그대로 공개됩니다</Trans>
@@ -169,7 +200,7 @@ const PublishDialog = ({
           </button>
           <button
             type="submit"
-            disabled={isPending || hasBlanks || hasNoTitle}
+            disabled={isPending || cannotSubmit}
             aria-busy={isPending}
             className={`h-8.5 disabled:border-disabled disabled:bg-disabled disabled:text-ink-subtle disabled:opacity-100 ${BRAND_BUTTON_CLASS}`}
           >

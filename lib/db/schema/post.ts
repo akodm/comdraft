@@ -1,7 +1,15 @@
 import { relations, sql } from 'drizzle-orm';
-import { check, index, jsonb, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 import { comdraftSchema } from '@/lib/db/pg-schema';
 import type { Locale } from '@/lib/i18n/config';
+import type { AuthorDisplayMode } from '@/lib/posts/author-display';
 import { user } from '@/lib/db/schema/auth';
 import { draft } from '@/lib/db/schema/draft';
 
@@ -55,6 +63,15 @@ export const post = comdraftSchema.table(
     bannedAt: timestamp('banned_at', { withTimezone: true, precision: 3 }),
     // 조치 사유 (내부 기록용, 화면에 보이지 않음)
     banReason: text('ban_reason'),
+    // 작성자 표시 방식 (게시할 때 고름, 기존 글은 GitHub 이름)
+    authorDisplay: text('author_display')
+      .$type<AuthorDisplayMode>()
+      .default('name')
+      .notNull(),
+    // author_display 가 'nickname' 일 때만 값이 있는 별명
+    authorNickname: text('author_nickname'),
+    // GitHub 프로필 사진과 프로필 링크를 보일지
+    showAuthorProfile: boolean('show_author_profile').default(true).notNull(),
   },
   (table) => [
     // 공개 피드 커서 조회: 공개 글만 게시 최신순
@@ -68,6 +85,14 @@ export const post = comdraftSchema.table(
       sql`${table.visibility} in ('public', 'unlisted')`,
     ),
     check('post_locale_check', sql`${table.locale} in ('ko', 'en')`),
+    check(
+      'post_author_display_check',
+      sql`${table.authorDisplay} in ('name', 'login', 'nickname')`,
+    ),
+    check(
+      'post_author_nickname_check',
+      sql`(${table.authorDisplay} = 'nickname') = (${table.authorNickname} is not null)`,
+    ),
   ],
 );
 

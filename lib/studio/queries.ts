@@ -9,10 +9,16 @@ import {
   draftReferenceLink,
   githubRepository,
   post,
+  user,
   userRepository,
   type DraftStatus,
   type PostVisibility,
 } from '@/lib/db/schema';
+import {
+  DEFAULT_AUTHOR_DISPLAY,
+  type AuthorDisplaySettings,
+  type AuthorIdentity,
+} from '@/lib/posts/author-display';
 import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
   DEFAULT_PROMPT_OPTIONS,
@@ -73,7 +79,65 @@ export interface StudioDraft extends Omit<
   contentRevision: string | null;
   // 기술 태그 (편집기 맨 아래에서 수정, AI 결과 반영 때 바뀔 수 있음)
   tags: string[];
+  // 게시 창의 작성자 표시: 미리보기용 GitHub 정보와 처음 선택돼 있을 설정
+  publishAuthor: PublishAuthor;
 }
+
+export interface PublishAuthor {
+  identity: AuthorIdentity;
+  initial: AuthorDisplaySettings;
+}
+
+// 게시글 행의 작성자 표시 열을 설정 값으로
+const toAuthorDisplay = (row: {
+  authorDisplay: AuthorDisplaySettings['mode'];
+  authorNickname: string | null;
+  showAuthorProfile: boolean;
+}): AuthorDisplaySettings => ({
+  mode: row.authorDisplay,
+  nickname: row.authorNickname,
+  showProfile: row.showAuthorProfile,
+});
+
+/**
+ * 게시 창에 쓸 작성자 정보
+ * - 처음 선택값: 이 초안의 게시글 설정 → 없으면 가장 최근에 게시한 글의 설정 → 없으면 기본값
+ */
+const getPublishAuthor = async (
+  userId: string,
+  current: AuthorDisplaySettings | null,
+): Promise<PublishAuthor> => {
+  const [[identity], latest] = await Promise.all([
+    db
+      .select({
+        name: user.name,
+        githubLogin: user.githubLogin,
+        image: user.image,
+      })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1),
+    current
+      ? Promise.resolve([])
+      : db
+          .select({
+            authorDisplay: post.authorDisplay,
+            authorNickname: post.authorNickname,
+            showAuthorProfile: post.showAuthorProfile,
+          })
+          .from(post)
+          .where(eq(post.userId, userId))
+          .orderBy(desc(post.updatedAt), desc(post.id))
+          .limit(1),
+  ]);
+
+  return {
+    identity: identity ?? { name: '', githubLogin: null, image: null },
+    initial:
+      current ??
+      (latest[0] ? toAuthorDisplay(latest[0]) : DEFAULT_AUTHOR_DISPLAY),
+  };
+};
 
 /**
  * 사용자가 연동한 저장소 (연동하지 않았으면 null)
@@ -195,6 +259,9 @@ export const getStudioDraft = async (
       visibility: post.visibility,
       postId: post.id,
       postSlug: post.slug,
+      authorDisplay: post.authorDisplay,
+      authorNickname: post.authorNickname,
+      showAuthorProfile: post.showAuthorProfile,
       content: draft.content,
       tags: draft.tags,
     })
@@ -213,19 +280,36 @@ export const getStudioDraft = async (
     return null;
   }
 
-  const [content, lastPrompt, referenceLinks, latestJob, latestDraftJob] =
-    await Promise.all([
-      // id 가 없는 빈칸(기능 추가 전 본문)에 id 를 붙여 저장 (빈칸 채우기는 저장된 id 로 찾음)
-      isDraftDocument(row.content)
-        ? persistBlankIds(row.id, row.content)
-        : null,
-      getLatestDraftJobOptions(row.id),
-      listDraftReferenceLinks(row.id),
-      getLatestDraftJob(row.id),
-      getLatestDraftJob(row.id, 'draft'),
-    ]);
+  const {
+    postId,
+    postSlug,
+    authorDisplay,
+    authorNickname,
+    showAuthorProfile,
+    ...draftRow
+  } = row;
+  // 게시 전 초안은 left join 이라 표시 열이 모두 null
+  const currentAuthor =
+    authorDisplay !== null && showAuthorProfile !== null
+      ? toAuthorDisplay({ authorDisplay, authorNickname, showAuthorProfile })
+      : null;
 
-  const { postId, postSlug, ...draftRow } = row;
+  const [
+    content,
+    lastPrompt,
+    referenceLinks,
+    latestJob,
+    latestDraftJob,
+    publishAuthor,
+  ] = await Promise.all([
+    // id 가 없는 빈칸(기능 추가 전 본문)에 id 를 붙여 저장 (빈칸 채우기는 저장된 id 로 찾음)
+    isDraftDocument(row.content) ? persistBlankIds(row.id, row.content) : null,
+    getLatestDraftJobOptions(row.id),
+    listDraftReferenceLinks(row.id),
+    getLatestDraftJob(row.id),
+    getLatestDraftJob(row.id, 'draft'),
+    getPublishAuthor(userId, currentAuthor),
+  ]);
 
   return {
     ...draftRow,
@@ -245,5 +329,6 @@ export const getStudioDraft = async (
       latestDraftJob?.status === 'completed' && latestDraftJob.applied
         ? latestDraftJob.id
         : null,
+    publishAuthor,
   };
 };
