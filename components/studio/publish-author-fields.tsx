@@ -3,13 +3,13 @@
 import { useId } from 'react';
 import Image from 'next/image';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { AuthorDisplayMode } from '@/lib/db/schema';
 import {
   AUTHOR_NICKNAME_MAX_LENGTH,
   getNicknameProblem,
   normalizeAuthorNickname,
   resolvePostAuthor,
   type AuthorDisplayDraft,
+  type AuthorDisplayMode,
   type AuthorIdentity,
 } from '@/lib/posts/author-display';
 

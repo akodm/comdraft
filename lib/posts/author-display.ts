@@ -1,9 +1,10 @@
-import {
-  AUTHOR_DISPLAY_MODES,
-  type AuthorDisplayMode,
-} from '@/lib/db/schema/post';
 import { isGithubAvatar } from '@/lib/posts/avatar';
 import { getGithubProfileUrl } from '@/lib/posts/github-profile';
+
+// 작성자 표시 방식 ('GitHub 이름' | 'GitHub 아이디' | '별명')
+// - 게시 창(클라이언트)도 쓰므로 DB 스키마가 아니라 여기에 둠 (스키마는 타입만 가져감)
+export const AUTHOR_DISPLAY_MODES = ['name', 'login', 'nickname'] as const;
+export type AuthorDisplayMode = (typeof AUTHOR_DISPLAY_MODES)[number];
 
 /**
  * 게시글 작성자 표시 규칙 (게시할 때 글마다 고름, 순수 함수)

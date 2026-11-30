@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { comdraftSchema } from '@/lib/db/pg-schema';
 import type { Locale } from '@/lib/i18n/config';
+import type { AuthorDisplayMode } from '@/lib/posts/author-display';
 import { user } from '@/lib/db/schema/auth';
 import { draft } from '@/lib/db/schema/draft';
 
@@ -24,10 +25,6 @@ import { draft } from '@/lib/db/schema/draft';
 // 게시글 공개 범위 ('공개' | '일부 공개')
 export const POST_VISIBILITIES = ['public', 'unlisted'] as const;
 export type PostVisibility = (typeof POST_VISIBILITIES)[number];
-
-// 작성자 표시 방식 ('GitHub 이름' | 'GitHub 아이디' | '별명'), 규칙은 lib/posts/author-display.ts
-export const AUTHOR_DISPLAY_MODES = ['name', 'login', 'nickname'] as const;
-export type AuthorDisplayMode = (typeof AUTHOR_DISPLAY_MODES)[number];
 
 export const post = comdraftSchema.table(
   'post',
