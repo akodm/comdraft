@@ -4,6 +4,7 @@
 28e05e1c10083971063a66301668a3cd1c472cc6:lib/admin/guard.test.ts:generic-api-key:29
 380b5898d97b00e0529e17bd58c22e8276254d5e:docs/superpowers/plans/2026-11-10-ai-draft-prompt.md:aws-access-token:331
 380b5898d97b00e0529e17bd58c22e8276254d5e:docs/superpowers/plans/2026-11-10-ai-draft-prompt.md:generic-api-key:332
+431a60f5b6992b80d686c26efcfb2311d1c44aff:lib/observability/scrub.test.ts:generic-api-key:136
 44c1de9e730d815525dc3432f077ff5f261efe92:lib/actions/admin/ai-control.test.ts:generic-api-key:53
 44c1de9e730d815525dc3432f077ff5f261efe92:lib/actions/admin/ai-prompts.test.ts:generic-api-key:83
 7779a38f20e640bf6e10e95d9c694eef98908615:lib/admin/path-key.test.ts:generic-api-key:8
