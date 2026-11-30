@@ -7,6 +7,7 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs';
  *   (Drizzle 의 "Failed query: ... params: ..." 처럼 저장 값이 메시지에 실리는 경우 대비)
  * - 콘솔 기록(breadcrumb)은 보내지 않고, 주소 기록은 쿼리 문자열을 지움
  * - 사용자 정보는 내부 id 만 남김 (IP·이메일은 보내지 않음)
+ * - 어드민 주소 키(/admin/<키>)는 주소·메시지 어디에 있든 :key 로 가림 (브라우저엔 키 값이 없어 형태로 찾음)
  */
 
 const MAX_MESSAGE_LENGTH = 500;
@@ -29,10 +30,16 @@ const SECRET_PATTERNS: RegExp[] = [
 // 쿼리와 함께 저장 값이 실리는 꼬리 (Drizzle: "Failed query: ...\nparams: ...")
 const QUERY_PARAMS_PATTERN = /\n\s*params:[\s\S]*$/i;
 
+// 어드민 주소 키 세그먼트 (/admin/ 바로 다음)
+const ADMIN_KEY_SEGMENT_PATTERN = /(\/admin\/)[^/?#\s]+/g;
+
+export const maskAdminPath = (text: string): string =>
+  text.replace(ADMIN_KEY_SEGMENT_PATTERN, '$1:key');
+
 export const maskSecrets = (text: string): string =>
   SECRET_PATTERNS.reduce(
     (masked, pattern) => masked.replace(pattern, REDACTED),
-    text,
+    maskAdminPath(text),
   );
 
 export const scrubMessage = (message: string): string => {
@@ -46,6 +53,9 @@ export const scrubMessage = (message: string): string => {
 // 주소에서 쿼리 문자열과 해시를 지움 (상대 주소도 처리)
 export const stripQuery = (url: string): string => url.replace(/[?#].*$/, '');
 
+// 보내는 주소 정리: 쿼리 제거 + 어드민 키 가림
+const scrubUrl = (url: string): string => maskAdminPath(stripQuery(url));
+
 export const scrubBreadcrumb = (breadcrumb: Breadcrumb): Breadcrumb | null => {
   if (breadcrumb.category === 'console') {
     return null;
@@ -56,7 +66,7 @@ export const scrubBreadcrumb = (breadcrumb: Breadcrumb): Breadcrumb | null => {
   if (data) {
     for (const key of ['url', 'from', 'to']) {
       if (typeof data[key] === 'string') {
-        data[key] = stripQuery(data[key]);
+        data[key] = scrubUrl(data[key]);
       }
     }
 
@@ -79,8 +89,12 @@ export const scrubEvent = (event: ErrorEvent): ErrorEvent => {
   if (event.request) {
     event.request = {
       ...(event.request.method ? { method: event.request.method } : {}),
-      ...(event.request.url ? { url: stripQuery(event.request.url) } : {}),
+      ...(event.request.url ? { url: scrubUrl(event.request.url) } : {}),
     };
+  }
+
+  if (event.transaction) {
+    event.transaction = maskAdminPath(event.transaction);
   }
 
   if (event.message) {

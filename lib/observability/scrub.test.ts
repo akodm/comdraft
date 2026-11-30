@@ -1,6 +1,7 @@
 import type { ErrorEvent } from '@sentry/nextjs';
 import { describe, expect, it } from 'vitest';
 import {
+  maskAdminPath,
   maskSecrets,
   scrubBreadcrumb,
   scrubEvent,
@@ -128,5 +129,39 @@ describe('scrubEvent', () => {
     } as ErrorEvent);
 
     expect(event.user).toBeUndefined();
+  });
+});
+
+describe('어드민 주소 키 가리기', () => {
+  const KEY = 'k3y_abcdefghijklmn';
+
+  it('maskAdminPath: /admin/ 다음 세그먼트를 :key 로 바꿈', () => {
+    expect(maskAdminPath(`https://comdraft.dev/ko/admin/${KEY}/users`)).toBe(
+      'https://comdraft.dev/ko/admin/:key/users',
+    );
+    expect(maskAdminPath(`/en/admin/${KEY}`)).toBe('/en/admin/:key');
+    expect(maskAdminPath('/ko/posts/abc')).toBe('/ko/posts/abc');
+  });
+
+  it('이벤트 요청 주소, 거래 이름, 메시지, 이동 기록에서 키를 가림', () => {
+    const event = scrubEvent({
+      type: undefined,
+      transaction: `/ko/admin/${KEY}/posts`,
+      request: { url: `https://comdraft.dev/ko/admin/${KEY}/posts?page=2` },
+      exception: {
+        values: [{ value: `Failed to render /ko/admin/${KEY}/posts` }],
+      },
+      breadcrumbs: [
+        {
+          category: 'navigation',
+          data: { from: `/ko/admin/${KEY}`, to: `/ko/admin/${KEY}/users` },
+        },
+        { category: 'fetch', data: { url: `/ko/admin/${KEY}/login` } },
+      ],
+    } as ErrorEvent);
+
+    expect(JSON.stringify(event)).not.toContain(KEY);
+    expect(event.request?.url).toBe('https://comdraft.dev/ko/admin/:key/posts');
+    expect(event.transaction).toBe('/ko/admin/:key/posts');
   });
 });

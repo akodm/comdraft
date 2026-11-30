@@ -3,6 +3,11 @@ import type { Locale } from '@/lib/i18n/config';
 
 const ADMIN_KEY_PATTERN = /^[A-Za-z0-9_-]{16,}$/;
 
+// proxy 가 주소 키를 확인한 어드민 요청에만 붙여 넘기는 내부 요청 헤더 (값: 확인된 주소 키)
+// - 바깥에서 보낸 같은 이름의 헤더는 proxy 가 항상 지움
+// - proxy 를 거치지 않는 경로로 와도 주소 키를 모르면 맞는 값을 만들 수 없음
+export const ADMIN_REQUEST_HEADER = 'x-comdraft-admin-key';
+
 export type AdminPathDecision = 'not_admin' | 'allow' | 'forbidden';
 
 export function isValidAdminKey(key: string | undefined): key is string {

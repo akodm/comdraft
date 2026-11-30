@@ -22,9 +22,17 @@ vi.mock('@/lib/admin/session', () => ({
   getAdminSession: vi.fn(),
 }));
 
+// proxy 가 넘긴 요청 헤더 (테스트마다 바꿔 끼움)
+let requestHeaders = new Headers();
+
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => requestHeaders),
+}));
+
 const { getAdminSession } = await import('@/lib/admin/session');
-const { requireAdmin, requireAdminPasswordStep } =
+const { requireAdmin, requireAdminPasswordStep, requireAdminRequest } =
   await import('@/lib/admin/guard');
+const { ADMIN_REQUEST_HEADER } = await import('@/lib/admin/path-key');
 
 const KEY = 'k3y_abcdefghijklmn';
 
@@ -46,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  requestHeaders = new Headers();
   vi.unstubAllEnvs();
   vi.mocked(getAdminSession).mockReset();
 });
@@ -107,5 +116,29 @@ describe('requireAdminPasswordStep', () => {
     vi.stubEnv('ADMIN_PATH_KEY', '');
     vi.mocked(getAdminSession).mockResolvedValue(session());
     await expect(requireAdminPasswordStep()).rejects.toThrow('FORBIDDEN');
+  });
+});
+
+describe('requireAdminRequest', () => {
+  it('proxy 가 주소 키를 확인한 요청이면 키를 돌려준다', async () => {
+    requestHeaders = new Headers({ [ADMIN_REQUEST_HEADER]: KEY });
+    await expect(requireAdminRequest()).resolves.toBe(KEY);
+  });
+
+  it('어드민 주소를 거치지 않은 요청(헤더 없음)은 forbidden', async () => {
+    await expect(requireAdminRequest()).rejects.toThrow('FORBIDDEN');
+  });
+
+  it('헤더 값이 주소 키와 다르면 forbidden', async () => {
+    requestHeaders = new Headers({
+      [ADMIN_REQUEST_HEADER]: 'wrong-key-0000000',
+    });
+    await expect(requireAdminRequest()).rejects.toThrow('FORBIDDEN');
+  });
+
+  it('주소 키 설정이 없으면 헤더가 있어도 forbidden', async () => {
+    vi.stubEnv('ADMIN_PATH_KEY', '');
+    requestHeaders = new Headers({ [ADMIN_REQUEST_HEADER]: KEY });
+    await expect(requireAdminRequest()).rejects.toThrow('FORBIDDEN');
   });
 });
