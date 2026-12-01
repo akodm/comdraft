@@ -2,9 +2,10 @@ import 'server-only';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { db } from '@/lib/db';
-import { draft, image, post } from '@/lib/db/schema';
+import { comlogProject, draft, image, post } from '@/lib/db/schema';
 import {
   collectOwnImagePaths,
+  excludeProtectedImages,
   excludeReferencedImages,
   findCleanupCandidates,
 } from '@/lib/images/rules';
@@ -45,10 +46,35 @@ export class ImageRemovalError extends Error {
 }
 
 /**
- * 이미지 파일을 지우고, 성공하면 행도 지움
+ * 후보 중 comlog 프로젝트 대표 이미지로 쓰이는 것의 id (쿼리 하나)
+ * - 대표 이미지는 draft_id 가 비어 '주인 없는 이미지'로 보이므로, 지우기 직전에 한 번 더 걸러냄
+ */
+const findProtectedImageIds = async (ids: string[]): Promise<Set<string>> => {
+  if (ids.length === 0) {
+    return new Set();
+  }
+
+  const rows = await db
+    .select({ id: comlogProject.coverImageId })
+    .from(comlogProject)
+    .where(inArray(comlogProject.coverImageId, ids));
+
+  return new Set(rows.flatMap(({ id }) => (id ? [id] : [])));
+};
+
+/**
+ * 이미지 파일을 지우고, 성공하면 행도 지움 (이미지 삭제의 유일한 길목)
+ * - comlog 대표 이미지는 어떤 호출에서도 지우지 않음
  * - Storage 삭제가 실패하면 행을 남기고 ImageRemovalError
  */
-export const removeDraftImages = async (images: ImageRef[]): Promise<void> => {
+export const removeDraftImages = async (
+  requested: ImageRef[],
+): Promise<void> => {
+  const images = excludeProtectedImages(
+    requested,
+    await findProtectedImageIds(requested.map(({ id }) => id)),
+  );
+
   if (images.length === 0) {
     return;
   }

@@ -6,12 +6,14 @@ import {
   checkImageFile,
   collectImageSrcs,
   collectOwnImagePaths,
+  excludeProtectedImages,
   excludeReferencedImages,
   findCleanupCandidates,
   findUnusedImages,
   getImagePath,
   getImagePublicUrl,
   getUploadPath,
+  isProtectedImage,
   isUuid,
   parseImagePath,
   removeDisallowedImages,
@@ -612,6 +614,32 @@ describe('excludeReferencedImages', () => {
       excludeReferencedImages(images, new Set([`${USER}/b.webp`])),
     ).toEqual([{ id: 'a', path: `${USER}/a.webp` }]);
     expect(excludeReferencedImages(images, new Set())).toEqual(images);
+  });
+});
+
+describe('대표 이미지 보호', () => {
+  it('보호 id 에 든 이미지만 보호됨', () => {
+    const protectedIds = new Set(['cover']);
+    expect(isProtectedImage('cover', protectedIds)).toBe(true);
+    expect(isProtectedImage('other', protectedIds)).toBe(false);
+    expect(isProtectedImage('cover', new Set())).toBe(false);
+  });
+
+  it('정리 후보 목록에서 보호 id 가 빠짐 (유예가 지난 주인 없는 이미지여도)', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+    const old = new Date(now.getTime() - IMAGE_CLEANUP_GRACE_MS - 1);
+    const orphans = [
+      { id: 'cover', path: `${USER}/cover.webp`, lastUsedAt: old },
+      { id: 'stale', path: `${USER}/stale.webp`, lastUsedAt: old },
+    ];
+    const candidates = findCleanupCandidates([], orphans, new Set(), now);
+
+    expect(candidates.map(({ id }) => id)).toEqual(['cover', 'stale']);
+    expect(
+      excludeProtectedImages(candidates, new Set(['cover'])).map(
+        ({ id }) => id,
+      ),
+    ).toEqual(['stale']);
   });
 });
 

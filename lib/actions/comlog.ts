@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { requireSession } from '@/lib/auth/session';
 import { getAutoDraftSetting } from '@/lib/auto-draft/store';
 import {
@@ -11,19 +10,9 @@ import {
   updateComlogProject,
   type ComlogProjectPatch,
 } from '@/lib/comlog/store';
-import { LOCALES, localizePath } from '@/lib/i18n/config';
+import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { reportError } from '@/lib/observability/report-error';
-import { revalidateSitemap } from '@/lib/seo/revalidate-sitemap';
 import { getStudioRepository } from '@/lib/studio/queries';
-
-// comlog 공개 화면 캐시 비우기: /comlog 아래(목록·프로젝트·회차)를 모든 로케일에서 한 번에
-const revalidateComlogPages = () => {
-  for (const locale of LOCALES) {
-    revalidatePath(localizePath(locale, '/comlog'), 'layout');
-  }
-
-  revalidateSitemap();
-};
 
 export type ToggleComlogResult =
   | { status: 'ok'; enabled: boolean }

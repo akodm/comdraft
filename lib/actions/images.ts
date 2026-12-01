@@ -2,10 +2,13 @@
 
 import { count, eq } from 'drizzle-orm';
 import { requireSession } from '@/lib/auth/session';
+import { getComlogProject } from '@/lib/comlog/store';
+import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { db } from '@/lib/db';
 import { image } from '@/lib/db/schema';
 import { isDraftEditLocked } from '@/lib/generation/jobs';
 import { convertToWebp, UnsupportedImageError } from '@/lib/images/convert';
+import { insertCoverImage } from '@/lib/images/cover';
 import { insertImageWithinLimit } from '@/lib/images/records';
 import { consumeImageUploadAttempt } from '@/lib/images/upload-limit';
 import {
@@ -24,7 +27,7 @@ import {
   removeUploads,
 } from '@/lib/images/storage';
 import { getSupabaseUrl } from '@/lib/supabase/server';
-import { isOwnedDraft } from '@/lib/studio/queries';
+import { getStudioRepository, isOwnedDraft } from '@/lib/studio/queries';
 import { reportError } from '@/lib/observability/report-error';
 
 export type RequestImageUploadResult =
@@ -185,6 +188,123 @@ export async function finalizeImageUpload(
     }
 
     reportError(error, 'images.finish-upload', { draftId });
+    return { status: 'failed' };
+  }
+}
+
+export type RequestComlogCoverUploadResult =
+  | { status: 'ok'; uploadId: string; path: string; token: string }
+  | { status: 'rate_limited' | 'not_found' };
+
+export type UploadComlogCoverResult =
+  | { status: 'ok'; imageId: string; url: string }
+  | { status: 'unsupported'; reason: 'heic' | 'type' | 'too_large' }
+  | { status: 'rate_limited' | 'not_found' | 'failed' };
+
+// 본인 저장소이고 comlog 프로젝트가 있을 때만 대표 이미지를 다룸
+const hasComlogProject = async (userId: string, repositoryId: string) => {
+  const repository = await getStudioRepository(userId, repositoryId);
+
+  return Boolean(repository && (await getComlogProject(userId, repository.id)));
+};
+
+/**
+ * 대표 이미지 올리기 준비: 임시 버킷에 직접 올릴 서명 주소 발급
+ * - 서버 액션 본문(1MB)에 5MB 원본이 들어가지 않으므로 초안 이미지와 같은 두 단계 흐름을 씀
+ */
+export async function requestComlogCoverUpload(
+  repositoryId: string,
+): Promise<RequestComlogCoverUploadResult> {
+  const { user } = await requireSession();
+
+  if (!(await hasComlogProject(user.id, repositoryId))) {
+    return { status: 'not_found' };
+  }
+
+  if (!(await consumeImageUploadAttempt('upload-url', user.id))) {
+    return { status: 'rate_limited' };
+  }
+
+  const uploadId = crypto.randomUUID();
+  const path = getUploadPath(user.id, uploadId);
+  const { token } = await createUploadUrl(path);
+
+  return { status: 'ok', uploadId, path, token };
+}
+
+/**
+ * 올린 원본을 WebP 로 변환해 프로젝트 대표 이미지로 지정
+ * - 변환·시간당 횟수 제한은 초안 이미지와 같음, 이미지 기록은 draft_id 없이 저장
+ * - 이전 대표 이미지는 지우지 않고 평소 정리에 맡김 (insertCoverImage 참고)
+ * - 공개 화면과 사이트맵을 비움
+ */
+export async function uploadComlogCover(
+  repositoryId: string,
+  uploadId: string,
+): Promise<UploadComlogCoverResult> {
+  const { user } = await requireSession();
+
+  if (!isUuid(uploadId) || !(await hasComlogProject(user.id, repositoryId))) {
+    return { status: 'not_found' };
+  }
+
+  const uploadPath = getUploadPath(user.id, uploadId);
+
+  if (!(await consumeImageUploadAttempt('finalize', user.id))) {
+    await removeUploads([uploadPath]);
+    return { status: 'rate_limited' };
+  }
+
+  try {
+    const original = await downloadUpload(uploadPath);
+
+    if (original.length > IMAGE_MAX_BYTES) {
+      throw new UnsupportedImageError('too_large');
+    }
+
+    const converted = await convertToWebp(original);
+    const path = getImagePath(user.id, uploadId);
+    await putImage(path, converted.data);
+
+    let linked: boolean;
+
+    try {
+      linked = await insertCoverImage(repositoryId, {
+        id: uploadId,
+        userId: user.id,
+        path,
+        width: converted.width,
+        height: converted.height,
+        bytes: converted.bytes,
+      });
+    } catch (error) {
+      await removeImages([path]);
+      throw error;
+    }
+
+    await removeUploads([uploadPath]);
+
+    if (!linked) {
+      // 그 사이 프로젝트가 사라짐
+      await removeImages([path]);
+      return { status: 'not_found' };
+    }
+
+    revalidateComlogPages();
+
+    return {
+      status: 'ok',
+      imageId: uploadId,
+      url: getImagePublicUrl(getSupabaseUrl(), path),
+    };
+  } catch (error) {
+    await removeUploads([uploadPath]);
+
+    if (error instanceof UnsupportedImageError) {
+      return { status: 'unsupported', reason: error.reason };
+    }
+
+    reportError(error, 'images.cover-upload', { repositoryId });
     return { status: 'failed' };
   }
 }
