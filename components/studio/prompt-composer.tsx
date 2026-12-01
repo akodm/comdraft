@@ -324,6 +324,8 @@ const PromptComposer = ({
           draftId,
           prompt,
           options,
+          // comlog 화면 연결은 이후 작업에서 (지금은 일반 글만)
+          draftKind: 'post',
           commitShas: selectedCommits.map(({ sha }) => sha),
           codeInputs: sentCodeInputs,
           referenceLinks: pendingReferenceUrls,

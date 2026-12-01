@@ -48,6 +48,7 @@ import { ensureBlankIds, replaceBlank } from '@/lib/studio/draft-blank';
 import { extractDraftTitle, isDraftDocument } from '@/lib/studio/draft-content';
 import { getSupabaseUrl } from '@/lib/supabase/server';
 import { reportError } from '@/lib/observability/report-error';
+import type { DraftKind } from '@/lib/studio/options';
 
 /**
  * AI 작성 작업(draft_prompt) 저장소
@@ -66,6 +67,8 @@ export interface GenerationJobView {
   id: string;
   // 작업 종류 (fill 은 편집기 전체가 아니라 blankId 의 빈칸만 막음)
   kind: GenerationJobKind;
+  // 초안 종류 (일반 글 / comlog 회차)
+  draftKind: DraftKind;
   // 빈칸 채우기 대상 빈칸 id (초안 작성 작업은 null)
   blankId: string | null;
   channel: string;
@@ -96,6 +99,7 @@ const LOCKING_ACTIVE_STATUSES: GenerationStatus[] = [
 const jobViewColumns = {
   id: draftPrompt.id,
   kind: draftPrompt.kind,
+  draftKind: draftPrompt.draftKind,
   blankId: draftPrompt.blankId,
   channel: draftPrompt.channel,
   status: draftPrompt.status,
@@ -110,6 +114,7 @@ const jobViewColumns = {
 interface JobViewRow {
   id: string;
   kind: GenerationJobKind;
+  draftKind: DraftKind;
   blankId: string | null;
   channel: string;
   status: GenerationStatus;
@@ -135,6 +140,7 @@ const toViewClarification = (row: JobViewRow) => {
 const toJobView = (row: JobViewRow): GenerationJobView => ({
   id: row.id,
   kind: row.kind,
+  draftKind: row.draftKind,
   blankId: row.kind === 'fill' ? row.blankId : null,
   channel: row.channel,
   status: row.status,

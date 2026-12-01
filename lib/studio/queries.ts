@@ -25,6 +25,7 @@ import {
   parsePromptOptions,
   type PromptOptions,
 } from '@/lib/studio/options';
+import type { DraftKind } from '@/lib/studio/options';
 import type { ReferenceLink } from '@/lib/studio/reference-link';
 import { isJobResumable } from '@/lib/generation/job-state';
 import {
@@ -218,6 +219,27 @@ export const isOwnedDraft = async (
     .limit(1);
 
   return Boolean(row);
+};
+
+// 초안의 종류 (소유한 초안이 아니면 null)
+export const getDraftKind = async (
+  userId: string,
+  repositoryId: string,
+  draftId: string,
+): Promise<DraftKind | null> => {
+  const [row] = await db
+    .select({ kind: draft.kind })
+    .from(draft)
+    .where(
+      and(
+        eq(draft.id, draftId),
+        eq(draft.userId, userId),
+        eq(draft.repositoryId, repositoryId),
+      ),
+    )
+    .limit(1);
+
+  return row?.kind ?? null;
 };
 
 // 초안의 참고 링크 (추가한 순서대로)

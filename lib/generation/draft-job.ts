@@ -28,7 +28,7 @@ import {
   getGithubUserToken,
   GithubUserTokenError,
 } from '@/lib/github/user-api';
-import type { PromptOptions } from '@/lib/studio/options';
+import type { DraftKind, PromptOptions } from '@/lib/studio/options';
 
 /**
  * 초안 작업 생성과 사용자 단위 검사 (스튜디오 요청과 커밋 웹훅 공용)
@@ -57,6 +57,10 @@ export interface ParsedRequest {
 export interface DraftJobRequest extends ParsedRequest {
   source: DraftPromptSource;
   triggerSha: string | null;
+  // 초안 종류 (새 초안이면 draft.kind 로 저장, 작업 행에도 남김)
+  draftKind: DraftKind;
+  // 이 작업이 자동 초안 경계를 먼저 가져갔는지 (실패 때 되돌릴 대상 표시)
+  boundaryClaimed: boolean;
 }
 
 // 초안 작업 만들기 결과
@@ -124,7 +128,12 @@ export const createDraftJob = async (
           );
         referenceUrls = links.map((link) => link.url);
       } else {
-        await tx.insert(draft).values({ id: draftId, userId, repositoryId });
+        await tx.insert(draft).values({
+          id: draftId,
+          userId,
+          repositoryId,
+          kind: request.draftKind,
+        });
 
         if (request.referenceUrls.length > 0) {
           await tx.insert(draftReferenceLink).values(
@@ -155,6 +164,8 @@ export const createDraftJob = async (
         repositoryId,
         source: request.source,
         triggerSha: request.triggerSha,
+        draftKind: request.draftKind,
+        boundaryClaimed: request.boundaryClaimed,
       });
 
       return reserved;

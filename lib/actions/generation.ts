@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { headers } from 'next/headers';
 import { requireSession } from '@/lib/auth/session';
+import { getComlogProject } from '@/lib/comlog/store';
 import { db } from '@/lib/db';
 import { draft, draftPrompt } from '@/lib/db/schema';
 import {
@@ -28,6 +29,7 @@ import {
   type ParsedRequest,
   type SlotRejection,
 } from '@/lib/generation/draft-job';
+import { resolveRequestKind } from '@/lib/generation/draft-kind';
 import { getGenerationRunner } from '@/lib/generation/get-runner';
 import {
   applyCompletedJob,
@@ -61,11 +63,18 @@ import {
 import { ensureBlankIds, findBlank } from '@/lib/studio/draft-blank';
 import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
+  applyDraftKindOptions,
   DEFAULT_PROMPT_OPTIONS,
+  DRAFT_KINDS,
   parsePromptOptions,
+  type DraftKind,
   type PromptOptions,
 } from '@/lib/studio/options';
-import { getStudioRepository, isOwnedDraft } from '@/lib/studio/queries';
+import {
+  getDraftKind,
+  getStudioRepository,
+  isOwnedDraft,
+} from '@/lib/studio/queries';
 import { parseReferenceUrls } from '@/lib/studio/reference-link';
 import { reportError } from '@/lib/observability/report-error';
 
@@ -75,6 +84,8 @@ export interface RequestDraftGenerationInput {
   draftId: string | null;
   prompt: string;
   options: unknown;
+  // 초안 종류 (이미 있는 초안은 저장된 종류가 이김)
+  draftKind: DraftKind;
   // 선택한 커밋 SHA (최신순, 직접 입력 코드가 있으면 비어도 됨)
   commitShas: string[];
   // 직접 입력 코드 (저장하지 않고 작성기에만 넘김)
@@ -179,6 +190,34 @@ export async function requestDraftGeneration(
     return { status: 'not_found' };
   }
 
+  const requestedKind = DRAFT_KINDS.find((kind) => kind === input.draftKind);
+
+  if (!requestedKind) {
+    return { status: 'invalid' };
+  }
+
+  const draftKind = resolveRequestKind(
+    request.draftId
+      ? await getDraftKind(user.id, repository.id, request.draftId)
+      : null,
+    requestedKind,
+  );
+
+  // comlog 회차는 그 저장소의 comlog 가 켜져 있을 때만 만들 수 있음
+  if (
+    draftKind === 'comlog' &&
+    !(await getComlogProject(user.id, repository.id))?.enabled
+  ) {
+    return { status: 'invalid' };
+  }
+
+  // 종류에 맞게 옵션 확정 (comlog 는 worklog·short 고정, 일반 글에 worklog 는 거부)
+  const options = applyDraftKindOptions(draftKind, request.options);
+
+  if (!options) {
+    return { status: 'invalid' };
+  }
+
   const gate = await checkGenerationGate(user, await headers());
 
   if (gate.status !== 'ok') {
@@ -194,7 +233,14 @@ export async function requestDraftGeneration(
   const created = await createDraftJob(
     user.id,
     repository.id,
-    { ...request, source: 'studio', triggerSha: null },
+    {
+      ...request,
+      options,
+      source: 'studio',
+      triggerSha: null,
+      draftKind,
+      boundaryClaimed: false,
+    },
     await getRequestLocale(),
   );
 

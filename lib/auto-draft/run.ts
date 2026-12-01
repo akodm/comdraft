@@ -329,6 +329,8 @@ async function tryStartBatch(
         draftId: null,
         source: 'commit_trigger',
         triggerSha: push.trigger.sha,
+        draftKind: 'post',
+        boundaryClaimed: false,
       },
       locale,
     );
