@@ -71,17 +71,24 @@ export const isListedEntry = (
   entry.bannedAt === null &&
   effectiveVisibility(access.projectVisibility, entry.visibility) === 'public';
 
-// 검색 색인 대상: 회차가 없으면 프로젝트 단독으로 판단
+// 회차 상세의 검색 색인 대상: 목록에 오르는 회차만
 export const isIndexable = (
   access: ComlogAccess,
-  entry?: EntryAccess,
-): boolean => {
-  if (!entry) {
-    return isLive(access) && access.projectVisibility === 'public';
-  }
+  entry: EntryAccess,
+): boolean => isListedEntry(access, entry);
 
-  return isListedEntry(access, entry);
-};
+/**
+ * 프로젝트 페이지의 검색 색인·사이트맵 대상 (/comlog 목록 규칙과 같음, 설계 §10)
+ * - 공개 프로젝트라도 목록에 오를 회차가 하나도 없으면 제외
+ *   (켜자마자 기본 공개라, 아무것도 게시하기 전에 저장소 이름·소개·언어가 검색에 노출되지 않게)
+ */
+export const isIndexableProject = (
+  access: ComlogAccess,
+  listedEntryCount: number,
+): boolean =>
+  isLive(access) &&
+  access.projectVisibility === 'public' &&
+  listedEntryCount > 0;
 
 // 기술 스택 병합: 사용자가 뺀 것은 다시 넣지 않고, 기존 순서 뒤에 새 것을 붙임
 export const mergeTechStack = (

@@ -15,6 +15,7 @@ import {
   canViewProject,
   effectiveVisibility,
   isIndexable,
+  isIndexableProject,
   isListedEntry,
   showGithubLink,
   type ComlogAccess,
@@ -359,11 +360,16 @@ export const getComlogProjectPage = cache(
       loaded.repositoryId,
     );
 
+    // 보는 사람과 무관하게 목록에 오를 회차 수로 색인 여부를 정함 (작성자에게도 같은 meta)
+    const listedCount = rows.filter((row) =>
+      isListedEntry(loaded.access, row),
+    ).length;
+
     return {
       project: loaded.view,
       entries: toEntryListItems(rows, loaded.access, viewerId),
       isOwner: viewerId === loaded.access.ownerId,
-      isIndexable: isIndexable(loaded.access),
+      isIndexable: isIndexableProject(loaded.access, listedCount),
     };
   },
 );
@@ -504,7 +510,7 @@ export const getComlogEntryPage = cache(
   },
 );
 
-/** 사이트맵: 검색 노출 대상 프로젝트 페이지와 목록에 오를 회차 (일부 공개·비공개·꺼짐·밴은 빠짐) */
+/** 사이트맵: 검색 노출 대상 프로젝트 페이지와 목록에 오를 회차 (일부 공개·비공개·꺼짐·밴, 회차가 없는 프로젝트는 빠짐) */
 export const listComlogSitemapEntries = async (): Promise<SitemapComlog> => {
   const [projects, entries] = await Promise.all([
     db
@@ -535,24 +541,35 @@ export const listComlogSitemapEntries = async (): Promise<SitemapComlog> => {
       .orderBy(desc(post.publishedAt), desc(post.id)),
   ]);
 
+  const listedEntries = entries.filter((row) =>
+    isListedEntry(toAccess(row), {
+      visibility: row.visibility,
+      bannedAt: row.entryBannedAt,
+    }),
+  );
+  // 프로젝트별 목록에 오를 회차 수 (회차가 없는 프로젝트는 사이트맵에서 뺌)
+  const listedCounts = new Map<string, number>();
+
+  for (const row of listedEntries) {
+    listedCounts.set(row.projectId, (listedCounts.get(row.projectId) ?? 0) + 1);
+  }
+
   return {
     projects: projects
-      .filter((project) => isIndexable(toAccess(project)))
-      .map(({ id, slug, updatedAt }) => ({ id, slug, updatedAt })),
-    entries: entries
-      .filter((row) =>
-        isListedEntry(toAccess(row), {
-          visibility: row.visibility,
-          bannedAt: row.entryBannedAt,
-        }),
+      .filter((project) =>
+        isIndexableProject(
+          toAccess(project),
+          listedCounts.get(project.id) ?? 0,
+        ),
       )
-      .map((row) => ({
-        project: { id: row.projectId, slug: row.projectSlug },
-        id: row.id,
-        slug: row.slug,
-        locale: row.locale,
-        updatedAt: row.updatedAt,
-      })),
+      .map(({ id, slug, updatedAt }) => ({ id, slug, updatedAt })),
+    entries: listedEntries.map((row) => ({
+      project: { id: row.projectId, slug: row.projectSlug },
+      id: row.id,
+      slug: row.slug,
+      locale: row.locale,
+      updatedAt: row.updatedAt,
+    })),
   };
 };
 

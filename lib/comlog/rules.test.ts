@@ -5,6 +5,7 @@ import {
   canViewProject,
   effectiveVisibility,
   isIndexable,
+  isIndexableProject,
   isListedEntry,
   mergeTechStack,
   parseDemoUrl,
@@ -122,12 +123,24 @@ describe('isListedEntry / isIndexable', () => {
     );
     expect(isListedEntry(access(), entry('public', new Date()))).toBe(false);
   });
+});
 
-  it('회차 없이 프로젝트만 판단', () => {
-    expect(isIndexable(access())).toBe(true);
-    expect(isIndexable(access({ projectVisibility: 'unlisted' }))).toBe(false);
-    expect(isIndexable(access({ enabled: false }))).toBe(false);
-    expect(isIndexable(access({ bannedAt: new Date() }))).toBe(false);
+describe('isIndexableProject', () => {
+  it('공개 프로젝트에 목록에 오를 회차가 하나 이상 있으면 색인', () => {
+    expect(isIndexableProject(access(), 1)).toBe(true);
+    expect(isIndexableProject(access(), 3)).toBe(true);
+  });
+
+  it('목록에 오를 회차가 없으면 공개 프로젝트여도 색인하지 않음 (켜자마자 저장소 정보가 노출되지 않게)', () => {
+    expect(isIndexableProject(access(), 0)).toBe(false);
+  });
+
+  it('일부 공개·꺼짐·밴 프로젝트는 회차가 있어도 색인하지 않음', () => {
+    expect(
+      isIndexableProject(access({ projectVisibility: 'unlisted' }), 2),
+    ).toBe(false);
+    expect(isIndexableProject(access({ enabled: false }), 2)).toBe(false);
+    expect(isIndexableProject(access({ bannedAt: new Date() }), 2)).toBe(false);
   });
 });
 
