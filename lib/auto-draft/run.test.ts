@@ -46,9 +46,15 @@ const commit = (n: number, message = `커밋 ${n}`): BranchCommit => ({
 // 트리거 하나인 푸시 (끝 SHA 기본값은 트리거 자신)
 const push = (
   sha: string,
-  options: TriggerOptions = {},
+  options: Partial<TriggerOptions> = {},
   headSha: string = sha,
-): TriggerPush => ({ headSha, trigger: { sha, options } });
+): TriggerPush => ({
+  headSha,
+  trigger: {
+    sha,
+    options: { targets: { post: false, log: false }, ...options },
+  },
+});
 
 // 부모를 직접 지정하는 커밋
 const node = (

@@ -17,7 +17,7 @@ import {
 import { MAX_GENERATION_PROMPT_LENGTH } from '@/lib/generation/limits';
 import {
   LENGTHS,
-  POST_TYPES,
+  SELECTABLE_POST_TYPES,
   TONES,
   type PromptOptions as PromptOptionsValue,
 } from '@/lib/studio/options';
@@ -36,7 +36,7 @@ type Notice = { kind: 'saved' } | { kind: 'error'; message: string } | null;
 // 사용법 표의 옵션 값 (커밋 제목에 적는 영어 단어라 번역하지 않음)
 const OPTION_VALUE_ROWS = [
   { key: 'tone', values: TONES },
-  { key: 'postType', values: POST_TYPES },
+  { key: 'postType', values: SELECTABLE_POST_TYPES },
   { key: 'length', values: LENGTHS },
 ] as const;
 

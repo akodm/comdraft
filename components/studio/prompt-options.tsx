@@ -23,7 +23,7 @@ import {
   LENGTH_LABELS,
   LENGTHS,
   POST_TYPE_LABELS,
-  POST_TYPES,
+  SELECTABLE_POST_TYPES,
   REQUIRED_BLOCK_LABELS,
   REQUIRED_BLOCKS,
   TONE_LABELS,
@@ -445,7 +445,7 @@ const PromptOptions = ({
         <RadioGroup
           label={POST_TYPE_LABEL}
           name={`${groupName}-type`}
-          values={POST_TYPES}
+          values={SELECTABLE_POST_TYPES}
           labels={POST_TYPE_LABELS}
           value={value.postType}
           onChange={(postType) => onChange({ ...value, postType })}
