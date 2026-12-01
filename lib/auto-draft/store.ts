@@ -1,11 +1,22 @@
 import 'server-only';
-import { and, arrayOverlaps, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  arrayOverlaps,
+  eq,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { ExcludedCommitReason } from '@/lib/db/schema/auto-draft';
 import type { DraftPromptStatus } from '@/lib/db/schema/draft';
 import { getBranchHead, type AutoDraftRepo } from '@/lib/auto-draft/github';
+import type { ConsumedScope } from '@/lib/auto-draft/trigger';
 import { db } from '@/lib/db';
 import {
   account,
+  comlogProject,
   draftPrompt,
   githubInstallation,
   githubRepository,
@@ -47,6 +58,8 @@ export interface PushTarget {
   githubAccountId: string;
   user: { id: string; role: string; bannedAt: Date | null };
   repo: AutoDraftRepo;
+  // 이 저장소에 comlog 를 켰는지 (트리거가 만들 초안 종류를 정함)
+  comlogEnabled: boolean;
   setting: {
     prompt: string;
     options: PromptOptions;
@@ -275,14 +288,34 @@ const CONSUMING_STATUSES: DraftPromptStatus[] = [
 ];
 
 /**
- * 주어진 SHA 중 이 사용자·저장소의 이전 자동 초안(commit_trigger) 작업에 이미 쓴 것
- * - 진행 중·되묻기·완료 작업만 (실패한 작업은 커밋을 놓아줌), 스키마 변경 없이 commit_shas 로 판정
+ * 사용됨 범위별 작업 행 조건 (상태·초안 작성 작업 조건은 findConsumedShas 가 함께 씀)
+ * - post_trigger: 일반 글 자동 초안(commit_trigger) 작업 (지금 규칙)
+ * - comlog: 회차 작업 (트리거·스튜디오 직접 모두)
+ * - both: 둘의 합
+ */
+export function consumedScopeCondition(scope: ConsumedScope): SQL {
+  const postTrigger = and(
+    eq(draftPrompt.source, 'commit_trigger'),
+    eq(draftPrompt.draftKind, 'post'),
+  ) as SQL;
+  const comlog = eq(draftPrompt.draftKind, 'comlog');
+
+  if (scope === 'post_trigger') return postTrigger;
+  if (scope === 'comlog') return comlog;
+  return or(postTrigger, comlog) as SQL;
+}
+
+/**
+ * 주어진 SHA 중 이 사용자·저장소의 이전 작업에 이미 쓴 것 (범위는 consumedScopeCondition)
+ * - 진행 중·되묻기·완료 작업만 (실패한 작업은 커밋을 놓아줌), commit_shas 로 판정
+ * - 초안 작성 작업(kind = 'draft')만 셈 (빈칸 채우기 작업은 draft_kind 가 기본값 post 라 섞이면 안 됨)
  * - 범위 SHA 와 겹치는 행만 읽어 쌓인 이력 전체를 보지 않음
  */
 export async function findConsumedShas(
   userId: string,
   repositoryId: string,
   shas: string[],
+  scope: ConsumedScope,
   // 작업 생성 트랜잭션 안에서 다시 확인할 때는 그 트랜잭션
   executor: typeof db | JobTransaction = db,
 ): Promise<Set<string>> {
@@ -295,7 +328,8 @@ export async function findConsumedShas(
       and(
         eq(draftPrompt.userId, userId),
         eq(draftPrompt.repositoryId, repositoryId),
-        eq(draftPrompt.source, 'commit_trigger'),
+        eq(draftPrompt.kind, 'draft'),
+        consumedScopeCondition(scope),
         inArray(draftPrompt.status, CONSUMING_STATUSES),
         arrayOverlaps(draftPrompt.commitShas, shas),
       ),
@@ -322,6 +356,15 @@ export async function excludeCommits(
     .onConflictDoNothing();
 }
 
+// 회차를 만들지 못해 밀린 커밋으로 남김 (이미 제외 목록에 있으면 그 사유를 그대로 둠)
+export async function recordBacklog(
+  userId: string,
+  repositoryId: string,
+  shas: string[],
+): Promise<void> {
+  await excludeCommits(userId, repositoryId, shas, 'backlog');
+}
+
 // 제외한 커밋을 다시 대상으로 되돌림
 export async function restoreCommit(
   userId: string,
@@ -337,6 +380,19 @@ export async function restoreCommit(
         eq(repositoryExcludedCommit.sha, sha),
       ),
     );
+}
+
+// GitHub 저장소 id 로 등록된 저장소 행 id (등록되지 않았으면 null)
+export async function findRepositoryIdByGithubRepoId(
+  githubRepoId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: githubRepository.id })
+    .from(githubRepository)
+    .where(eq(githubRepository.githubRepoId, githubRepoId))
+    .limit(1);
+
+  return row?.id ?? null;
 }
 
 // push 된 저장소·브랜치를 추적하면서 자동 초안이 켜진 연결
@@ -362,6 +418,7 @@ export async function findPushTargets(
       requiredBlocks: repositoryAutoDraft.requiredBlocks,
       model: repositoryAutoDraft.model,
       boundarySha: repositoryAutoDraft.boundarySha,
+      comlogEnabled: comlogProject.enabled,
     })
     .from(userRepository)
     .innerJoin(
@@ -380,6 +437,14 @@ export async function findPushTargets(
       ),
     )
     .innerJoin(user, eq(user.id, userRepository.userId))
+    // comlog 프로젝트 행이 없으면 꺼진 것
+    .leftJoin(
+      comlogProject,
+      and(
+        eq(comlogProject.userId, userRepository.userId),
+        eq(comlogProject.repositoryId, userRepository.repositoryId),
+      ),
+    )
     .innerJoin(
       account,
       and(eq(account.userId, user.id), eq(account.providerId, 'github')),
@@ -403,6 +468,7 @@ export async function findPushTargets(
       name: row.name,
       branch: row.branch,
     },
+    comlogEnabled: row.comlogEnabled === true,
     setting: {
       prompt: row.prompt,
       options: toOptions(row),

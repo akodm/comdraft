@@ -10,6 +10,7 @@ import {
   type AutoDraftRepo,
 } from '@/lib/auto-draft/github';
 import { findConsumedShas } from '@/lib/auto-draft/store';
+import type { ConsumedScope } from '@/lib/auto-draft/trigger';
 
 // GitHub·DB 조회 (테스트에서 바꿔 끼움)
 export interface BatchIo {
@@ -21,8 +22,8 @@ export interface BatchIo {
 const defaultIo: BatchIo = {
   compare: (repo, base, head) => compareBranch(repo, base, head),
   findEmptyCommits: (repo, shas) => findEmptyCommits(repo, shas),
-  findConsumedShas: (userId, repositoryId, shas) =>
-    findConsumedShas(userId, repositoryId, shas),
+  findConsumedShas: (userId, repositoryId, shas, scope) =>
+    findConsumedShas(userId, repositoryId, shas, scope),
 };
 
 export interface AutoDraftBatchInput {
@@ -33,6 +34,10 @@ export interface AutoDraftBatchInput {
   // 범위 끝: 스튜디오는 브랜치 끝, 실행기는 푸시 끝(after)
   endSha: string;
   excluded: ReadonlyMap<string, unknown>;
+  // 건너뛸 사용됨 범위 (기본: 일반 글 트리거 규칙)
+  consumedScope?: ConsumedScope;
+  // 묶음 최대 개수 (기본 20, 밀린 커밋 기록은 Infinity)
+  limit?: number;
 }
 
 /**
@@ -44,7 +49,15 @@ export interface AutoDraftBatchInput {
  */
 export async function computeAutoDraftBatch(
   repo: AutoDraftRepo,
-  { userId, repositoryId, boundarySha, endSha, excluded }: AutoDraftBatchInput,
+  {
+    userId,
+    repositoryId,
+    boundarySha,
+    endSha,
+    excluded,
+    consumedScope = 'post_trigger',
+    limit,
+  }: AutoDraftBatchInput,
   io: BatchIo = defaultIo,
 ): Promise<BatchPlan> {
   const compared = await io.compare(repo, boundarySha, endSha);
@@ -67,15 +80,20 @@ export async function computeAutoDraftBatch(
       userId,
       repositoryId,
       commits.map((commit) => commit.sha),
+      consumedScope,
     ),
   ]);
 
   return {
     status: 'ok',
-    ...selectBatch(commits, {
-      excludedShas: new Set(excluded.keys()),
-      consumedShas,
-      emptyShas,
-    }),
+    ...selectBatch(
+      commits,
+      {
+        excludedShas: new Set(excluded.keys()),
+        consumedShas,
+        emptyShas,
+      },
+      limit,
+    ),
   };
 }

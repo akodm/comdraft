@@ -695,6 +695,8 @@ const lockAndCountActiveJobs = async (
 export const reserveGenerationSlot = async (
   tx: JobTransaction,
   userId: string,
+  // 한꺼번에 만들 작업 수 (자리가 이만큼 남아야 ok)
+  required = 1,
   now = new Date(),
 ): Promise<GenerationSlotStatus> => {
   const activeJobs = await lockAndCountActiveJobs(tx, userId);
@@ -711,7 +713,7 @@ export const reserveGenerationSlot = async (
       ),
     );
 
-  return decideGenerationSlot({ recentJobs, activeJobs });
+  return decideGenerationSlot({ recentJobs, activeJobs, required });
 };
 
 // 유일 인덱스(constraint) 위반 오류인지 (오류 자신 또는 cause 가 23505)

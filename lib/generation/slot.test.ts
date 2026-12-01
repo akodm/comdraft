@@ -41,6 +41,26 @@ describe('decideGenerationSlot', () => {
     );
   });
 
+  it('한 번에 여러 작업을 만들면 그 수만큼 자리가 남아야 함', () => {
+    expect(
+      decideGenerationSlot({ recentJobs: 0, activeJobs: 0, required: 2 }),
+    ).toBe('ok');
+    expect(
+      decideGenerationSlot({
+        recentJobs: 0,
+        activeJobs: MAX_ACTIVE_GENERATIONS - 1,
+        required: 2,
+      }),
+    ).toBe('too_many_active');
+    expect(
+      decideGenerationSlot({
+        recentJobs: GENERATION_HOURLY_LIMIT - 1,
+        activeJobs: 0,
+        required: 2,
+      }),
+    ).toBe('rate_limited');
+  });
+
   it('둘 다 넘으면 시간당 제한을 먼저 알림', () => {
     expect(
       decideGenerationSlot({

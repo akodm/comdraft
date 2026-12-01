@@ -82,3 +82,19 @@ export function resolveTriggerKinds(
   if (!targets.post) return ['comlog'];
   return targets.log ? ['post', 'comlog'] : ['post'];
 }
+
+/**
+ * 묶음에서 건너뛸 "사용됨" 커밋을 셀 범위 (설계 §8.1)
+ * - post_trigger: 일반 글 자동 초안 작업에 쓴 커밋 (지금 규칙)
+ * - comlog: 회차 작업에 쓴 커밋 (트리거든 스튜디오 직접이든)
+ * - both: 둘의 합 (post log 는 같은 묶음으로 두 작업을 만듦)
+ */
+export type ConsumedScope = 'post_trigger' | 'comlog' | 'both';
+
+// 트리거가 만들 초안 종류 → 사용됨 범위
+export function consumedScopeFor(kinds: readonly DraftKind[]): ConsumedScope {
+  const post = kinds.includes('post');
+  const comlog = kinds.includes('comlog');
+  if (post && comlog) return 'both';
+  return comlog ? 'comlog' : 'post_trigger';
+}

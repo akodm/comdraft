@@ -52,6 +52,13 @@ describe('selectBatch', () => {
     expect(exhausted).toBe(false);
   });
 
+  it('limit 을 주면 그 수까지 담음 (밀린 커밋 기록은 제한 없이)', () => {
+    const commits = Array.from({ length: 25 }, (_, i) => commit(i + 1));
+    const { batchShas, exhausted } = selectBatch(commits, none, Infinity);
+    expect(batchShas).toHaveLength(25);
+    expect(exhausted).toBe(true);
+  });
+
   it('스무 번째 대상이 마지막 커밋이면 끝까지 본 것', () => {
     const commits = Array.from({ length: 20 }, (_, i) => commit(i + 1));
     const { batchShas, exhausted } = selectBatch(commits, none);

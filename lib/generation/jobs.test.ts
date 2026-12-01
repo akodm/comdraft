@@ -126,6 +126,14 @@ describe('reserveGenerationSlot', () => {
     );
   });
 
+  it('자리를 여러 개 요청하면 그 수만큼 남아야 함', async () => {
+    const { tx } = setupTx([1, 0]);
+
+    await expect(
+      jobs.reserveGenerationSlot(tx as never, 'u1', 2),
+    ).resolves.toBe('too_many_active');
+  });
+
   it('시간당 요청 수가 한도면 rate_limited', async () => {
     const { tx } = setupTx([0, 20]);
 

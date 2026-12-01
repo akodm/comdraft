@@ -90,11 +90,13 @@ describe('computeAutoDraftBatch', () => {
       { ...input, endSha: 'c3', excluded: new Map([['c2', 'user']]) },
       io,
     );
-    expect(io.findConsumedShas).toHaveBeenCalledWith('u1', 'r1', [
-      'c1',
-      'c2',
-      'c3',
-    ]);
+    // 범위를 주지 않으면 일반 글 트리거 규칙
+    expect(io.findConsumedShas).toHaveBeenCalledWith(
+      'u1',
+      'r1',
+      ['c1', 'c2', 'c3'],
+      'post_trigger',
+    );
     expect(io.findEmptyCommits).not.toHaveBeenCalled();
     expect(result).toEqual({
       status: 'ok',
@@ -105,6 +107,26 @@ describe('computeAutoDraftBatch', () => {
       ]),
       exhausted: true,
     });
+  });
+
+  it('사용됨 범위와 개수 제한을 넘기면 그대로 씀', async () => {
+    const commits = Array.from({ length: 25 }, (_, i) =>
+      node(`c${i + 1}`, [i === 0 ? 'b' : `c${i}`]),
+    );
+    const io = makeIo(commits);
+    const result = await computeAutoDraftBatch(
+      repo,
+      { ...input, consumedScope: 'comlog', limit: Infinity },
+      io,
+    );
+    expect(io.findConsumedShas).toHaveBeenCalledWith(
+      'u1',
+      'r1',
+      commits.map((c) => c.sha),
+      'comlog',
+    );
+    expect(result).toMatchObject({ status: 'ok', exhausted: true });
+    expect(result.status === 'ok' && result.batchShas).toHaveLength(25);
   });
 
   it('compare 결과에 커밋이 없으면(identical·behind) 조회 없이 빈 묶음', async () => {

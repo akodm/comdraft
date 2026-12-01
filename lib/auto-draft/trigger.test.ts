@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROMPT_OPTIONS } from '@/lib/studio/options';
 import {
+  consumedScopeFor,
   mergeTriggerOptions,
   parseTrigger,
   resolveTriggerKinds,
@@ -104,6 +105,14 @@ describe('resolveTriggerKinds', () => {
     for (const targets of [none, post, log, both]) {
       expect(resolveTriggerKinds(false, targets)).toEqual(['post']);
     }
+  });
+});
+
+describe('consumedScopeFor', () => {
+  it('만들 종류에 맞는 사용됨 범위', () => {
+    expect(consumedScopeFor(['post'])).toBe('post_trigger');
+    expect(consumedScopeFor(['comlog'])).toBe('comlog');
+    expect(consumedScopeFor(['post', 'comlog'])).toBe('both');
   });
 });
 

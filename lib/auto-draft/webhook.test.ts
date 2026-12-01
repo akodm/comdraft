@@ -58,7 +58,7 @@ const payload = {
   after: HEAD,
   forced: false,
   sender: { id: 42 },
-  repository: { id: 7 },
+  repository: { id: 7, private: true },
   commits: [{ id: 'a1', message: 'feat: x' }],
 };
 
@@ -70,8 +70,23 @@ describe('parsePushEvent', () => {
       forced: false,
       senderId: 42,
       repositoryId: 7,
+      repositoryPrivate: true,
       commits: [{ id: 'a1', message: 'feat: x' }],
     });
+  });
+
+  it('repository.private 가 없거나 boolean 이 아니면 null (푸시 처리는 계속)', () => {
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7 } })?.repositoryPrivate,
+    ).toBeNull();
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7, private: 'yes' } })
+        ?.repositoryPrivate,
+    ).toBeNull();
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7, private: false } })
+        ?.repositoryPrivate,
+    ).toBe(false);
   });
 
   it('commits 가 빈 배열이어도 파싱', () => {
@@ -112,6 +127,7 @@ function event(overrides: Partial<PushEvent> = {}): PushEvent {
     forced: false,
     senderId: 42,
     repositoryId: 7,
+    repositoryPrivate: false,
     commits: [{ id: 'a1', message: '[comdraft] short' }],
     ...overrides,
   };

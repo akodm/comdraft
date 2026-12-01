@@ -7,17 +7,23 @@ import {
   getAutoDraftSetting,
   listExcludedShas,
   moveBoundary,
+  recordBacklog,
   type PushTarget,
 } from '@/lib/auto-draft/store';
-import { mergeTriggerOptions } from '@/lib/auto-draft/trigger';
+import {
+  consumedScopeFor,
+  mergeTriggerOptions,
+  resolveTriggerKinds,
+  type ConsumedScope,
+} from '@/lib/auto-draft/trigger';
 import type { TriggerPush } from '@/lib/auto-draft/webhook';
 import { db } from '@/lib/db';
 import { draftPrompt } from '@/lib/db/schema';
 import type { GenerationErrorCode } from '@/lib/generation/contract';
 import {
   checkGenerationGate,
-  createDraftJob,
-  type CreateDraftJobResult,
+  createDraftJobs,
+  type CreateDraftJobsResult,
   type DraftJobRequest,
   type GenerationGateResult,
 } from '@/lib/generation/draft-job';
@@ -25,7 +31,11 @@ import { getGenerationRunner } from '@/lib/generation/get-runner';
 import { failJob, isTriggerDuplicateConflict } from '@/lib/generation/jobs';
 import { isModelAllowed } from '@/lib/generation/models';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n/config';
-import type { PromptOptions } from '@/lib/studio/options';
+import {
+  applyDraftKindOptions,
+  type DraftKind,
+  type PromptOptions,
+} from '@/lib/studio/options';
 import { reportError } from '@/lib/observability/report-error';
 
 /**
@@ -37,10 +47,31 @@ import { reportError } from '@/lib/observability/report-error';
  * - 20개에서 잘렸으면 경계를 옮기지 않음 (쓴 커밋은 consumed 로 다음 계산에서 빠짐)
  * - 다른 트리거가 먼저 경계를 옮겼거나 같은 커밋을 썼으면 지금 경계로 다시 계산 (최대 3번)
  * - 시작 전에 막힌 경우는 초안 없이 실패 행(draft_prompt)만 남김 (커밋 메시지는 저장하지 않음)
+ *
+ * comlog (설계 §6, §8)
+ * - 만들 초안 종류는 저장소의 comlog 사용 여부와 트리거 단어로 정함 (post / comlog / 둘 다)
+ * - 둘 다면 묶음 계산·경계 선점은 한 번, 같은 커밋과 트리거 SHA 로 작업 두 개를 한 트랜잭션에서 만듦
+ *   → 실행기는 각각 시작, 둘 다 시작하지 못했을 때만 경계를 되돌림
+ * - 실패 행은 종류마다 남김 (종류별 유일 인덱스라 재전송은 duplicate)
+ * - 회차를 만들 트리거가 할당량·속도 제한 등으로 시작 전에 막히면 범위 커밋 전부(20개 제한 없음)를
+ *   밀린 커밋(backlog)으로 남기고 경계를 푸시 끝으로 옮김 → 다음 트리거는 새 커밋만 씀
  */
 
+// 회차 트리거가 막혔을 때 밀린 커밋으로 남기는 실패 사유 (할당량·속도 제한·AI 작성 중지)
+// → 설정 문제나 할 일이 없는 경우(no_preset, anchor_missing, no_commits, model_locked 등)는 해당 없음
+export const BACKLOG_ERROR_CODES = [
+  'quota_exceeded',
+  'quota_unavailable',
+  'rate_limited',
+  'too_many_active',
+  'service_paused',
+] as const satisfies readonly GenerationErrorCode[];
+
+const isBacklogErrorCode = (code: GenerationErrorCode): boolean =>
+  (BACKLOG_ERROR_CODES as readonly GenerationErrorCode[]).includes(code);
+
 export type RunOutcome =
-  | { status: 'started'; jobId: string }
+  | { status: 'started'; jobIds: string[] }
   | { status: 'skipped'; errorCode: GenerationErrorCode }
   | { status: 'duplicate' };
 
@@ -53,6 +84,7 @@ export interface FailureRecord {
   prompt: string;
   options: PromptOptions;
   locale: Locale;
+  draftKind: DraftKind;
 }
 
 export interface RunDeps {
@@ -64,12 +96,12 @@ export interface RunDeps {
     user: PushTarget['user'],
     headers: Headers | null,
   ) => Promise<GenerationGateResult>;
-  createDraftJob: (
+  createDraftJobs: (
     userId: string,
     repositoryId: string,
-    request: DraftJobRequest,
+    requests: DraftJobRequest[],
     locale: Locale,
-  ) => Promise<CreateDraftJobResult>;
+  ) => Promise<CreateDraftJobsResult>;
   startRunner: (request: {
     jobId: string;
     githubToken: string;
@@ -77,6 +109,8 @@ export interface RunDeps {
   failJob: (jobId: string, errorCode: GenerationErrorCode) => Promise<unknown>;
   recordFailure: (record: FailureRecord) => Promise<'recorded' | 'duplicate'>;
   moveBoundary: typeof moveBoundary;
+  // 범위 커밋을 밀린 커밋(제외 사유 backlog)으로 남김
+  recordBacklog: typeof recordBacklog;
   // 지금 경계 (설정 행이 없으면 null)
   getBoundary: (userId: string, repositoryId: string) => Promise<string | null>;
   getLocale: (userId: string) => Promise<Locale>;
@@ -115,6 +149,7 @@ const insertFailure = async (
       model: record.options.model,
       commitShas: [],
       locale: record.locale,
+      draftKind: record.draftKind,
       status: 'failed',
       errorCode: record.errorCode,
       finishedAt: new Date(),
@@ -131,18 +166,20 @@ const insertFailure = async (
 export const defaultRunDeps: RunDeps = {
   compare: (repo, base, head) => compareBranch(repo, base, head),
   findEmptyCommits: (repo, shas) => findEmptyCommits(repo, shas),
-  findConsumedShas: (userId, repositoryId, shas) =>
-    findConsumedShas(userId, repositoryId, shas),
+  findConsumedShas: (userId, repositoryId, shas, scope) =>
+    findConsumedShas(userId, repositoryId, shas, scope),
   listExcludedShas: (userId, repositoryId) =>
     listExcludedShas(userId, repositoryId),
   gate: (user, headers) => checkGenerationGate(user, headers),
-  createDraftJob: (userId, repositoryId, request, locale) =>
-    createDraftJob(userId, repositoryId, request, locale),
+  createDraftJobs: (userId, repositoryId, requests, locale) =>
+    createDraftJobs(userId, repositoryId, requests, locale),
   startRunner: (request) => getGenerationRunner().start(request),
   failJob: (jobId, errorCode) => failJob(jobId, errorCode),
   recordFailure: insertFailure,
   moveBoundary: (userId, repositoryId, from, to) =>
     moveBoundary(userId, repositoryId, from, to),
+  recordBacklog: (userId, repositoryId, shas) =>
+    recordBacklog(userId, repositoryId, shas),
   getBoundary: async (userId, repositoryId) =>
     (await getAutoDraftSetting(userId, repositoryId))?.boundarySha ?? null,
   getLocale: getLatestLocale,
@@ -162,26 +199,78 @@ const slotErrorCode = (
   return status === 'busy' ? 'too_many_active' : status;
 };
 
+// 트리거로 만들 작업 하나의 종류와 옵션
+interface PlannedKind {
+  kind: DraftKind;
+  options: PromptOptions;
+}
+
 /**
- * 실행 중 예상 밖 오류가 났을 때 internal 실패 행을 남김 (웹훅 after() 에서 호출)
- * - 같은 트리거 SHA 의 행(작업 행이나 실패 행)이 이미 있으면 그대로 둠
+ * 종류별 옵션
+ * - 일반 글: 저장소 기본 옵션 위에 트리거 단어(톤·글 종류·길이)
+ * - 회차: 저장소 기본 옵션에 고정 옵션(worklog·short), 트리거 단어는 쓰지 않음
+ */
+const planKinds = (target: PushTarget, push: TriggerPush): PlannedKind[] => {
+  const base = target.setting.options;
+
+  return resolveTriggerKinds(
+    target.comlogEnabled,
+    push.trigger.options.targets,
+  ).map((kind) => ({
+    kind,
+    options:
+      kind === 'comlog'
+        ? // comlog 는 항상 옵션을 돌려줌 (null 은 일반 글의 worklog 뿐)
+          (applyDraftKindOptions('comlog', base) ?? base)
+        : mergeTriggerOptions(base, push.trigger.options),
+  }));
+};
+
+// 종류마다 실패 행을 남김 (하나라도 이미 있으면 재전송이라 duplicate)
+const recordFailures = async (
+  target: PushTarget,
+  push: TriggerPush,
+  plans: PlannedKind[],
+  errorCode: GenerationErrorCode,
+  locale: Locale,
+  deps: Pick<RunDeps, 'recordFailure'>,
+): Promise<'recorded' | 'duplicate'> => {
+  let duplicate = false;
+
+  for (const plan of plans) {
+    const recorded = await deps.recordFailure({
+      userId: target.userId,
+      repositoryId: target.repositoryId,
+      triggerSha: push.trigger.sha,
+      errorCode,
+      prompt: target.setting.prompt,
+      options: plan.options,
+      locale,
+      draftKind: plan.kind,
+    });
+    if (recorded === 'duplicate') duplicate = true;
+  }
+
+  return duplicate ? 'duplicate' : 'recorded';
+};
+
+/**
+ * 실행 중 예상 밖 오류가 났을 때 종류마다 internal 실패 행을 남김 (웹훅 after() 에서 호출)
+ * - 같은 트리거 SHA·종류의 행(작업 행이나 실패 행)이 이미 있으면 그대로 둠
  */
 export async function recordUnexpectedFailure(
   target: PushTarget,
   push: TriggerPush,
   deps: Pick<RunDeps, 'getLocale' | 'recordFailure'> = defaultRunDeps,
 ): Promise<void> {
-  const { userId, repositoryId, setting } = target;
-
-  await deps.recordFailure({
-    userId,
-    repositoryId,
-    triggerSha: push.trigger.sha,
-    errorCode: 'internal',
-    prompt: setting.prompt,
-    options: mergeTriggerOptions(setting.options, push.trigger.options),
-    locale: await deps.getLocale(userId),
-  });
+  await recordFailures(
+    target,
+    push,
+    planKinds(target, push),
+    'internal',
+    await deps.getLocale(target.userId),
+    deps,
+  );
 }
 
 export async function runAutoDraft(
@@ -190,26 +279,39 @@ export async function runAutoDraft(
   deps: RunDeps = defaultRunDeps,
 ): Promise<RunOutcome> {
   const { userId, repositoryId, setting } = target;
-  const { trigger } = push;
-  const triggerSha = trigger.sha;
-  const options = mergeTriggerOptions(setting.options, trigger.options);
+  const plans = planKinds(target, push);
+  const kinds = plans.map((plan) => plan.kind);
+  const scope = consumedScopeFor(kinds);
   const locale = await deps.getLocale(userId);
 
-  // 시작 전 실패: 행을 남기고 결과로 변환
-  const skip = async (errorCode: GenerationErrorCode): Promise<RunOutcome> => {
-    const recorded = await deps.recordFailure({
-      userId,
-      repositoryId,
-      triggerSha,
+  /**
+   * 시작 전 실패: 종류마다 행을 남기고 결과로 변환
+   * - backlogFrom: 막힌 시점의 경계 (회차가 할당량 등으로 막혔으면 여기서부터 밀린 커밋으로 남김)
+   */
+  const skip = async (
+    errorCode: GenerationErrorCode,
+    backlogFrom: string | null = null,
+  ): Promise<RunOutcome> => {
+    const recorded = await recordFailures(
+      target,
+      push,
+      plans,
       errorCode,
-      prompt: setting.prompt,
-      options,
       locale,
-    });
+      deps,
+    );
+    // 재전송이면 첫 실행이 이미 처리함
+    if (recorded === 'duplicate') return { status: 'duplicate' };
 
-    return recorded === 'duplicate'
-      ? { status: 'duplicate' }
-      : { status: 'skipped', errorCode };
+    if (
+      backlogFrom !== null &&
+      kinds.includes('comlog') &&
+      isBacklogErrorCode(errorCode)
+    ) {
+      await recordRangeBacklog(target, push, deps, backlogFrom, scope);
+    }
+
+    return { status: 'skipped', errorCode };
   };
 
   if (setting.prompt.trim() === '') return skip('no_preset');
@@ -217,7 +319,9 @@ export async function runAutoDraft(
   if (setting.boundarySha === null) return skip('anchor_missing');
 
   const gate = await deps.gate(target.user, null);
-  if (gate.status !== 'ok') return skip(gateErrorCode(gate.status));
+  if (gate.status !== 'ok') {
+    return skip(gateErrorCode(gate.status), setting.boundarySha);
+  }
 
   // 모델은 커밋 옵션으로 바꿀 수 없음
   if (!isModelAllowed(target.user.role, setting.options.model)) {
@@ -231,12 +335,14 @@ export async function runAutoDraft(
     const result = await tryStartBatch(target, push, deps, {
       boundary,
       excluded,
-      options,
+      plans,
+      scope,
       locale,
       githubToken: gate.githubToken,
     });
 
-    if (result.status === 'skip') return skip(result.errorCode);
+    // 작업을 못 만들었으면 선점한 경계는 이미 되돌렸으므로 지금 경계부터 밀린 커밋으로 봄
+    if (result.status === 'skip') return skip(result.errorCode, boundary);
     if (result.status !== 'conflict') return result;
 
     // 다른 트리거가 먼저 경계를 옮기거나 커밋을 썼음 → 지금 경계로 다시 계산
@@ -248,13 +354,48 @@ export async function runAutoDraft(
   }
 }
 
+/**
+ * 막힌 회차 트리거의 범위 커밋(경계 다음 ~ 푸시 끝, 20개 제한 없음)을 밀린 커밋으로 남기고 경계를 푸시 끝으로
+ * - 범위를 계산하지 못하면(anchor_missing) 실패 행만 남긴 채 그대로 둠
+ * - 경계는 막힌 시점 값일 때만 옮김 (그 사이 다른 트리거가 옮겼으면 그쪽을 따름)
+ */
+async function recordRangeBacklog(
+  target: PushTarget,
+  push: TriggerPush,
+  deps: RunDeps,
+  boundary: string,
+  scope: ConsumedScope,
+): Promise<void> {
+  const { userId, repositoryId } = target;
+  const plan = await computeAutoDraftBatch(
+    target.repo,
+    {
+      userId,
+      repositoryId,
+      boundarySha: boundary,
+      endSha: push.headSha,
+      excluded: await deps.listExcludedShas(userId, repositoryId),
+      consumedScope: scope,
+      limit: Infinity,
+    },
+    deps,
+  );
+  if (plan.status !== 'ok') return;
+
+  if (plan.batchShas.length > 0) {
+    await deps.recordBacklog(userId, repositoryId, plan.batchShas);
+  }
+  await deps.moveBoundary(userId, repositoryId, boundary, push.headSha);
+}
+
 // 다른 트리거와 겹쳤을 때 묶음을 다시 계산하는 최대 횟수
 const MAX_BATCH_ATTEMPTS = 3;
 
 interface BatchAttempt {
   boundary: string;
   excluded: ReadonlyMap<string, unknown>;
-  options: PromptOptions;
+  plans: PlannedKind[];
+  scope: ConsumedScope;
   locale: Locale;
   githubToken: string;
 }
@@ -274,7 +415,7 @@ async function tryStartBatch(
   target: PushTarget,
   push: TriggerPush,
   deps: RunDeps,
-  { boundary, excluded, options, locale, githubToken }: BatchAttempt,
+  { boundary, excluded, plans, scope, locale, githubToken }: BatchAttempt,
 ): Promise<AttemptResult> {
   const { userId, repositoryId, setting } = target;
   const plan = await computeAutoDraftBatch(
@@ -285,6 +426,7 @@ async function tryStartBatch(
       boundarySha: boundary,
       endSha: push.headSha,
       excluded,
+      consumedScope: scope,
     },
     deps,
   );
@@ -314,24 +456,27 @@ async function tryStartBatch(
     }
   };
 
-  let created: CreateDraftJobResult;
+  // 종류마다 같은 커밋(최신순)·트리거 SHA 로 요청
+  const commitShas = [...batchShas].reverse();
+  const requests: DraftJobRequest[] = plans.map(({ kind, options }) => ({
+    prompt: setting.prompt,
+    options,
+    commitShas,
+    codeInputs: [],
+    referenceUrls: [],
+    draftId: null,
+    source: 'commit_trigger',
+    triggerSha: push.trigger.sha,
+    draftKind: kind,
+    boundaryClaimed: claimTo !== null,
+  }));
+
+  let created: CreateDraftJobsResult;
   try {
-    created = await deps.createDraftJob(
+    created = await deps.createDraftJobs(
       userId,
       repositoryId,
-      {
-        prompt: setting.prompt,
-        options,
-        // 최신순
-        commitShas: [...batchShas].reverse(),
-        codeInputs: [],
-        referenceUrls: [],
-        draftId: null,
-        source: 'commit_trigger',
-        triggerSha: push.trigger.sha,
-        draftKind: 'post',
-        boundaryClaimed: false,
-      },
+      requests,
       locale,
     );
   } catch (error) {
@@ -351,20 +496,34 @@ async function tryStartBatch(
     return { status: 'skip', errorCode: slotErrorCode(created.status) };
   }
 
-  try {
-    await deps.startRunner({ jobId: created.jobId, githubToken });
-  } catch (error) {
-    reportError(error, 'auto-draft.start-runner', {
-      jobId: created.jobId,
-      repositoryId,
-    });
-    // 작업 행이 이미 있으므로 실패 행을 따로 남기지 않음
-    // 경계를 먼저 되돌려 failJob 이 실패해도 항상 복구
-    await revert();
-    await deps.failJob(created.jobId, 'runner_unavailable');
+  const jobIds = created.jobs.map((job) => job.jobId);
+  const failedJobIds: string[] = [];
 
+  for (const jobId of jobIds) {
+    try {
+      await deps.startRunner({ jobId, githubToken });
+    } catch (error) {
+      reportError(error, 'auto-draft.start-runner', { jobId, repositoryId });
+      failedJobIds.push(jobId);
+    }
+  }
+
+  // 하나도 시작하지 못했을 때만 경계를 되돌림 (하나라도 시작했으면 그 작업이 커밋을 쓰고 있음)
+  // 경계를 먼저 되돌려 failJob 이 실패해도 항상 복구
+  const noneStarted = failedJobIds.length === jobIds.length;
+  if (noneStarted) await revert();
+
+  // 작업 행이 이미 있으므로 실패 행을 따로 남기지 않음
+  for (const jobId of failedJobIds) {
+    await deps.failJob(jobId, 'runner_unavailable');
+  }
+
+  if (noneStarted) {
     return { status: 'skipped', errorCode: 'runner_unavailable' };
   }
 
-  return { status: 'started', jobId: created.jobId };
+  return {
+    status: 'started',
+    jobIds: jobIds.filter((jobId) => !failedJobIds.includes(jobId)),
+  };
 }
