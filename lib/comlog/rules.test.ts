@@ -9,6 +9,7 @@ import {
   mergeTechStack,
   parseDemoUrl,
   removeTech,
+  shouldRecommendPreset,
   showGithubLink,
   topLanguages,
   type ComlogAccess,
@@ -191,5 +192,17 @@ describe('parseDemoUrl', () => {
     expect(parseDemoUrl(123)).toBeNull();
     expect(parseDemoUrl('not a url')).toBeNull();
     expect(parseDemoUrl(`https://a.com/${'a'.repeat(2048)}`)).toBeNull();
+  });
+});
+
+describe('shouldRecommendPreset', () => {
+  it('프리셋이 비었거나 100자 미만이면 권장', () => {
+    expect(shouldRecommendPreset('')).toBe(true);
+    expect(shouldRecommendPreset('   ')).toBe(true);
+    expect(shouldRecommendPreset('a'.repeat(99))).toBe(true);
+  });
+
+  it('100자 이상이면 권장하지 않음', () => {
+    expect(shouldRecommendPreset('a'.repeat(100))).toBe(false);
   });
 });

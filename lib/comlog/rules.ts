@@ -166,3 +166,9 @@ export const parseDemoUrl = (value: unknown): string | null => {
     return null;
   }
 };
+
+// 프리셋(자동 초안 요청 문구)이 이 길이 미만이면 회차 품질 안내를 보임
+export const COMLOG_PRESET_RECOMMENDED_LENGTH = 100;
+
+export const shouldRecommendPreset = (prompt: string): boolean =>
+  prompt.trim().length < COMLOG_PRESET_RECOMMENDED_LENGTH;

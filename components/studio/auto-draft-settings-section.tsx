@@ -8,6 +8,8 @@ import {
   BRAND_BUTTON_CLASS,
   OUTLINE_BUTTON_CLASS,
 } from '@/components/studio/studio-styles';
+import { getComlogPanelState, toggleComlog } from '@/lib/actions/comlog';
+import { shouldRecommendPreset } from '@/lib/comlog/rules';
 import {
   getAutoDraftSettings,
   saveAutoDraftSettings,
@@ -57,6 +59,57 @@ const OptionValueTable = () => (
   </table>
 );
 
+// 커밋 제목 트리거별 동작 (comlog 가 꺼져 있으면 회차는 만들어지지 않음)
+const TriggerUsageTable = ({ comlogEnabled }: { comlogEnabled: boolean }) => (
+  <div className="flex flex-col gap-1.5">
+    <table className="w-full text-left text-[11px] leading-[1.6] text-ink-muted">
+      <tbody className="divide-y divide-line">
+        <tr>
+          <th
+            scope="row"
+            className="w-32 py-1.5 pr-3 align-top font-mono font-medium"
+          >
+            [comdraft]
+          </th>
+          <td className="py-1.5">
+            <Trans>comlog 회차</Trans>
+          </td>
+        </tr>
+        <tr>
+          <th
+            scope="row"
+            className="w-32 py-1.5 pr-3 align-top font-mono font-medium"
+          >
+            [comdraft] post
+          </th>
+          <td className="py-1.5">
+            <Trans>블로그 글</Trans>
+          </td>
+        </tr>
+        <tr>
+          <th
+            scope="row"
+            className="w-32 py-1.5 pr-3 align-top font-mono font-medium"
+          >
+            [comdraft] post log
+          </th>
+          <td className="py-1.5">
+            <Trans>둘 다 (쿼터를 두 번 써요)</Trans>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    {!comlogEnabled && (
+      <p className="text-[11px] leading-[1.6] break-keep text-ink-faint">
+        <Trans>
+          comlog 를 켜야 회차가 만들어집니다. 꺼져 있으면 [comdraft] 는 블로그
+          글로 동작합니다.
+        </Trans>
+      </p>
+    )}
+  </div>
+);
+
 const Switch = ({
   checked,
   disabled,
@@ -88,6 +141,92 @@ const Switch = ({
   </button>
 );
 
+/**
+ * comlog 사용 토글
+ * - 열 때 현재 켜짐 여부를 한 번 조회 (조회 전에는 토글을 잠금)
+ * - 켜져 있는데 프리셋(위 입력값 기준)이 짧으면 회차 품질 안내를 보임
+ */
+const ComlogToggle = ({
+  repositoryId,
+  prompt,
+  enabled,
+  onEnabledChange,
+}: {
+  repositoryId: string;
+  prompt: string;
+  enabled: boolean | null;
+  onEnabledChange: (next: boolean) => void;
+}) => {
+  const { t } = useLingui();
+  const labelId = useId();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [isToggling, startToggling] = useTransition();
+
+  const toggle = (next: boolean) => {
+    setNotice(null);
+    startToggling(async () => {
+      try {
+        const result = await toggleComlog(repositoryId, next);
+
+        if (result.status === 'ok') {
+          onEnabledChange(next);
+        } else if (result.status === 'github_unavailable') {
+          setNotice(
+            t`GitHub 에서 저장소 정보를 가져오지 못해 켜지 못했습니다. 잠시 후 다시 시도해 주세요.`,
+          );
+        } else {
+          setNotice(t`저장소를 찾을 수 없습니다.`);
+        }
+      } catch (error) {
+        reportError(error, 'studio.comlog.toggle');
+        setNotice(t`설정을 바꾸지 못했습니다. 다시 시도해 주세요.`);
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p
+            id={labelId}
+            className="text-[13px] leading-[1.6] font-medium text-ink"
+          >
+            <Trans>comlog 사용</Trans>
+          </p>
+          <p className="text-[12px] leading-[1.6] break-keep text-ink-faint">
+            <Trans>
+              커밋을 모아 프로젝트의 개발 과정을 회차별로 기록하는 공개 페이지를
+              만듭니다. 끄면 공개 페이지에서 내려가고 기록은 남아 있습니다.
+            </Trans>
+          </p>
+        </div>
+        <Switch
+          checked={enabled === true}
+          disabled={enabled === null || isToggling}
+          labelledBy={labelId}
+          onChange={toggle}
+        />
+      </div>
+      {notice && (
+        <p role="alert" className="text-[12px] leading-[1.6] text-danger">
+          {notice}
+        </p>
+      )}
+      {enabled && shouldRecommendPreset(prompt) && (
+        <p
+          role="status"
+          className="rounded-md bg-surface px-4 py-3 text-[12px] leading-[1.6] break-keep text-ink-muted"
+        >
+          <Trans>
+            프리셋에 프로젝트 개요와 목적을 적어 두면 회차 품질이 좋아져요
+          </Trans>
+        </p>
+      )}
+    </div>
+  );
+};
+
 const SettingsForm = ({ initial }: { initial: Loaded }) => {
   const { t } = useLingui();
   const { repository, autoDraft } = useStudio();
@@ -100,6 +239,26 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
   const [saveNotice, setSaveNotice] = useState<Notice>(null);
   const [isToggling, startToggling] = useTransition();
   const [isSaving, startSaving] = useTransition();
+  // null: 아직 조회 전
+  const [comlogEnabled, setComlogEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let isStale = false;
+
+    getComlogPanelState(repository.id)
+      .then((result) => {
+        if (!isStale) {
+          setComlogEnabled(result.status === 'ok' ? result.enabled : false);
+        }
+      })
+      .catch((error: unknown) => {
+        reportError(error, 'studio.comlog.load');
+      });
+
+    return () => {
+      isStale = true;
+    };
+  }, [repository.id]);
 
   const toggle = (next: boolean) => {
     setToggleNotice(null);
@@ -195,6 +354,13 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
         </p>
       )}
 
+      <ComlogToggle
+        repositoryId={repository.id}
+        prompt={prompt}
+        enabled={comlogEnabled}
+        onEnabledChange={setComlogEnabled}
+      />
+
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor={promptId}
@@ -265,6 +431,7 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
           [comdraft] friendly short
         </code>
         <OptionValueTable />
+        <TriggerUsageTable comlogEnabled={comlogEnabled === true} />
         <p className="text-[12px] leading-[1.6] break-keep text-ink-muted">
           <Trans>
             PR 제목이나 병합 커밋 제목을 [comdraft] 로 시작해도 병합될 때 한 번
