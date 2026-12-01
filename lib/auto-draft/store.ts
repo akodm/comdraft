@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm';
 import type { ExcludedCommitReason } from '@/lib/db/schema/auto-draft';
 import type { DraftPromptStatus } from '@/lib/db/schema/draft';
+import { overwriteWhere, uniqueShas } from '@/lib/auto-draft/exclusion';
 import { getBranchHead, type AutoDraftRepo } from '@/lib/auto-draft/github';
 import type { ConsumedScope } from '@/lib/auto-draft/trigger';
 import { db } from '@/lib/db';
@@ -364,31 +365,37 @@ export async function getAppliedShas(
   return row?.commitShas ?? [];
 }
 
-// 커밋을 자동 초안 대상에서 제외 (이미 제외된 SHA 는 무시, 단 밀린 커밋을 사용자가 제외하면 user 로 바뀜: shouldOverwriteExcludedReason)
+// 커밋을 자동 초안 대상에서 제외 (이미 제외된 SHA 는 무시, 단 밀린 커밋을 사용자가 제외하면 user 로 바뀜: overwriteWhere)
 export async function excludeCommits(
   userId: string,
   repositoryId: string,
   shas: string[],
   reason: ExcludedCommitReason,
 ): Promise<void> {
-  if (shas.length === 0) return;
+  // 한 문장 안의 중복 SHA 는 ON CONFLICT DO UPDATE 가 거부함
+  const unique = uniqueShas(shas);
 
-  await db
+  if (unique.length === 0) return;
+
+  const insert = db
     .insert(repositoryExcludedCommit)
-    .values(shas.map((sha) => ({ userId, repositoryId, sha, reason })))
-    .onConflictDoUpdate({
-      target: [
-        repositoryExcludedCommit.userId,
-        repositoryExcludedCommit.repositoryId,
-        repositoryExcludedCommit.sha,
-      ],
-      set: { reason },
-      // 위 규칙: 기존 사유가 backlog 이고 새 사유가 user 일 때만 덮어씀
-      setWhere:
-        reason === 'user'
-          ? eq(repositoryExcludedCommit.reason, 'backlog')
-          : sql`false`,
-    });
+    .values(unique.map((sha) => ({ userId, repositoryId, sha, reason })));
+  const setWhere = overwriteWhere(reason);
+
+  if (!setWhere) {
+    await insert.onConflictDoNothing();
+    return;
+  }
+
+  await insert.onConflictDoUpdate({
+    target: [
+      repositoryExcludedCommit.userId,
+      repositoryExcludedCommit.repositoryId,
+      repositoryExcludedCommit.sha,
+    ],
+    set: { reason },
+    setWhere,
+  });
 }
 
 // 회차를 만들지 못해 밀린 커밋으로 남김 (이미 제외 목록에 있으면 그 사유를 그대로 둠)

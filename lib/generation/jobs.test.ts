@@ -215,17 +215,19 @@ describe('applyPendingDraftJobs', () => {
     const error = new Error('sync failed');
     vi.mocked(syncFailedComlogBacklog).mockRejectedValueOnce(error);
     // 반영할 완료 작업이 없도록 orderBy 가 빈 목록을 돌려줌
-    builder.orderBy = async () => [];
+    try {
+      builder.orderBy = async () => [];
 
-    await expect(
-      jobs.applyPendingDraftJobs('u1', 'r1'),
-    ).resolves.toBeUndefined();
-    expect(reportError).toHaveBeenCalledWith(
-      error,
-      'generation.sync-comlog-backlog',
-      { repositoryId: 'r1' },
-    );
-
-    builder.orderBy = () => builder;
+      await expect(
+        jobs.applyPendingDraftJobs('u1', 'r1'),
+      ).resolves.toBeUndefined();
+      expect(reportError).toHaveBeenCalledWith(
+        error,
+        'generation.sync-comlog-backlog',
+        { repositoryId: 'r1' },
+      );
+    } finally {
+      builder.orderBy = () => builder;
+    }
   });
 });
