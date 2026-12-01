@@ -47,9 +47,9 @@ import { parseImagePath, removeDisallowedImages } from '@/lib/images/rules';
 import { normalizeTags } from '@/lib/posts/tags';
 import { ensureBlankIds, replaceBlank } from '@/lib/studio/draft-blank';
 import { extractDraftTitle, isDraftDocument } from '@/lib/studio/draft-content';
+import type { DraftKind } from '@/lib/studio/options';
 import { getSupabaseUrl } from '@/lib/supabase/server';
 import { reportError } from '@/lib/observability/report-error';
-import type { DraftKind } from '@/lib/studio/options';
 
 /**
  * AI 작성 작업(draft_prompt) 저장소

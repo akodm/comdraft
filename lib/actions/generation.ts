@@ -29,7 +29,10 @@ import {
   type ParsedRequest,
   type SlotRejection,
 } from '@/lib/generation/draft-job';
-import { resolveRequestKind } from '@/lib/generation/draft-kind';
+import {
+  parseRequestedKind,
+  resolveRequestKind,
+} from '@/lib/generation/draft-kind';
 import { getGenerationRunner } from '@/lib/generation/get-runner';
 import {
   applyCompletedJob,
@@ -65,7 +68,6 @@ import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
   applyDraftKindOptions,
   DEFAULT_PROMPT_OPTIONS,
-  DRAFT_KINDS,
   parsePromptOptions,
   type DraftKind,
   type PromptOptions,
@@ -84,8 +86,8 @@ export interface RequestDraftGenerationInput {
   draftId: string | null;
   prompt: string;
   options: unknown;
-  // 초안 종류 (이미 있는 초안은 저장된 종류가 이김)
-  draftKind: DraftKind;
+  // 초안 종류 (이미 있는 초안은 저장된 종류가 이김, 없으면 일반 글: 배포 중 예전 화면의 요청)
+  draftKind?: DraftKind;
   // 선택한 커밋 SHA (최신순, 직접 입력 코드가 있으면 비어도 됨)
   commitShas: string[];
   // 직접 입력 코드 (저장하지 않고 작성기에만 넘김)
@@ -190,7 +192,7 @@ export async function requestDraftGeneration(
     return { status: 'not_found' };
   }
 
-  const requestedKind = DRAFT_KINDS.find((kind) => kind === input.draftKind);
+  const requestedKind = parseRequestedKind(input.draftKind);
 
   if (!requestedKind) {
     return { status: 'invalid' };
