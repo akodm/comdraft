@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampSidebarWidth,
+  getSidebarCollapsedStorageKey,
   getSidebarWidthStorageKey,
+  parseStoredSidebarCollapsed,
   parseStoredSidebarWidth,
   SIDEBAR_WIDTH,
 } from '@/lib/studio/sidebar-width';
@@ -33,6 +35,21 @@ describe('getSidebarWidthStorageKey', () => {
   it('사이드바마다 다른 키', () => {
     expect(getSidebarWidthStorageKey('drafts')).not.toBe(
       getSidebarWidthStorageKey('commits'),
+    );
+  });
+});
+
+describe('parseStoredSidebarCollapsed', () => {
+  it('저장값이 "1" 일 때만 접힘', () => {
+    expect(parseStoredSidebarCollapsed('1')).toBe(true);
+    expect(parseStoredSidebarCollapsed('0')).toBe(false);
+    expect(parseStoredSidebarCollapsed(null)).toBe(false);
+    expect(parseStoredSidebarCollapsed('true')).toBe(false);
+  });
+
+  it('접힘 저장 키는 너비 키와 따로', () => {
+    expect(getSidebarCollapsedStorageKey('comlog')).not.toBe(
+      getSidebarWidthStorageKey('comlog'),
     );
   });
 });

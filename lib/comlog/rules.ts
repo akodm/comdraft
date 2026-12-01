@@ -5,6 +5,9 @@ export type ComlogVisibility = 'public' | 'unlisted' | 'private';
 // 프로젝트 기술 스택 최대 개수 (게시글 태그 10개와 별개)
 export const COMLOG_MAX_TECH = 20;
 export const COMLOG_MAX_DEMO_URL_LENGTH = 2048;
+// 프로젝트 이름·소개 길이 (코드 포인트 기준, 서버 검증과 편집 화면이 같이 씀)
+export const COMLOG_NAME_MAX_LENGTH = 60;
+export const COMLOG_INTRO_MAX_LENGTH = 2000;
 
 export interface ComlogAccess {
   enabled: boolean;

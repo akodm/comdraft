@@ -2,8 +2,15 @@ import 'server-only';
 import { cache } from 'react';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
+import {
+  findConsumedShas,
+  getAppliedShas,
+  listExcludedShas,
+} from '@/lib/auto-draft/store';
+import { countOpenBacklog } from '@/lib/comlog/backlog';
 import { getComlogProject } from '@/lib/comlog/store';
 import type { ComlogVisibility } from '@/lib/comlog/rules';
+import type { ComlogProjectStatus } from '@/lib/db/schema/comlog';
 import { db } from '@/lib/db';
 import {
   draft,
@@ -25,9 +32,9 @@ import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
   DEFAULT_PROMPT_OPTIONS,
   parsePromptOptions,
+  type DraftKind,
   type PromptOptions,
 } from '@/lib/studio/options';
-import type { DraftKind } from '@/lib/studio/options';
 import type { ReferenceLink } from '@/lib/studio/reference-link';
 import { isJobResumable } from '@/lib/generation/job-state';
 import {
@@ -39,8 +46,8 @@ import {
 import { clampModel } from '@/lib/generation/models';
 import { persistBlankIds } from '@/lib/studio/draft-blank-store';
 
-// 스튜디오 사이드바 상단에 표시하는 저장소 정보
-export interface StudioRepository {
+// 스튜디오 사이드바 상단에 표시하는 저장소 정보 (권한 확인용 조회 결과, comlog 요약 제외)
+export interface StudioRepositoryInfo {
   id: string;
   ownerLogin: string;
   name: string;
@@ -50,6 +57,22 @@ export interface StudioRepository {
   isPrivate: boolean;
   // GitHub 저장소의 기본 브랜치 (저장소 설정의 브랜치 목록에서 맨 앞에 둠)
   defaultBranch: string;
+}
+
+// 초안 목록 맨 위 comlog 항목과 회차 칸에 쓰는 프로젝트 요약
+export interface StudioComlog {
+  // 꺼져 있으면 "꺼짐" 으로 보이고 회차 열람만 됨 (새 회차 없음)
+  enabled: boolean;
+  // 관리자가 프로젝트를 숨김
+  isHidden: boolean;
+  status: ComlogProjectStatus;
+  // 아직 회차에 쓰이지 않은 밀린 커밋 수 (회차 칸 맨 위 안내)
+  openBacklogCount: number;
+}
+
+// 스튜디오 화면이 쓰는 저장소 정보 (comlog 를 한 번도 켜지 않았으면 comlog 는 null)
+export interface StudioRepository extends StudioRepositoryInfo {
+  comlog: StudioComlog | null;
 }
 
 // 초안 목록 항목
@@ -64,6 +87,8 @@ export interface StudioDraftSummary {
   visibility: PostVisibility | null;
   // 답변 대기(awaiting_input)인 초안 작성 작업이 있는지 (목록 표시용)
   isAwaitingInput: boolean;
+  // 만든 시각 (회차 칸의 날짜와 순서)
+  createdAt: Date;
 }
 
 // 편집기에서 여는 초안
@@ -91,6 +116,8 @@ export interface StudioDraft extends Omit<
   projectVisibility: ComlogVisibility | null;
   // comlog 회차일 때 프로젝트 주소 조각 (게시한 회차의 공개 주소용, 일반 글은 null)
   comlogProject: { id: string; slug: string } | null;
+  // 최근 완료된 초안 작성 작업이 쓴 커밋 (회차를 열 때 커밋 목록에서 미리 고름, 없으면 빈 배열)
+  appliedShas: string[];
 }
 
 export interface PublishAuthor {
@@ -113,7 +140,7 @@ const toAuthorDisplay = (row: {
  * 게시 창에 쓸 작성자 정보
  * - 처음 선택값: 이 초안의 게시글 설정 → 없으면 가장 최근에 게시한 글의 설정 → 없으면 기본값
  */
-const getPublishAuthor = async (
+export const getPublishAuthor = async (
   userId: string,
   current: AuthorDisplaySettings | null,
 ): Promise<PublishAuthor> => {
@@ -152,12 +179,13 @@ const getPublishAuthor = async (
 /**
  * 사용자가 연동한 저장소 (연동하지 않았으면 null)
  * - 스튜디오 레이아웃과 페이지가 같은 요청에서 함께 호출하므로 React cache 로 1회만 조회
+ * - 여러 서버 액션이 권한 확인에 쓰므로 comlog 요약은 넣지 않음 (화면은 getStudioComlog 를 함께 씀)
  */
 export const getStudioRepository = cache(
   async (
     userId: string,
     repositoryId: string,
-  ): Promise<StudioRepository | null> => {
+  ): Promise<StudioRepositoryInfo | null> => {
     const [repository] = await db
       .select({
         id: githubRepository.id,
@@ -185,6 +213,34 @@ export const getStudioRepository = cache(
   },
 );
 
+/**
+ * 스튜디오 화면의 comlog 요약 (comlog 를 한 번도 켜지 않았으면 null)
+ * - 밀린 커밋 수: backlog 로 제외한 커밋 중 회차 작업(실패 제외)에 아직 쓰이지 않은 것
+ */
+export const getStudioComlog = async (
+  userId: string,
+  repositoryId: string,
+): Promise<StudioComlog | null> => {
+  const project = await getComlogProject(userId, repositoryId);
+
+  if (!project) {
+    return null;
+  }
+
+  const excluded = await listExcludedShas(userId, repositoryId);
+  const backlog = Array.from(excluded)
+    .filter(([, reason]) => reason === 'backlog')
+    .map(([sha]) => sha);
+  const used = await findConsumedShas(userId, repositoryId, backlog, 'comlog');
+
+  return {
+    enabled: project.enabled,
+    isHidden: project.bannedAt !== null,
+    status: project.status,
+    openBacklogCount: countOpenBacklog(backlog, used),
+  };
+};
+
 // 저장소의 초안 전체 (최근 수정순, 개수 제한 없음)
 export const listStudioDrafts = async (
   userId: string,
@@ -198,6 +254,7 @@ export const listStudioDrafts = async (
       kind: draft.kind,
       pairedDraftId: draft.pairedDraftId,
       visibility: post.visibility,
+      createdAt: draft.createdAt,
       isAwaitingInput: sql<boolean>`exists (
         select 1 from ${draftPrompt}
         where ${draftPrompt.draftId} = ${draft.id}
@@ -292,6 +349,7 @@ export const getStudioDraft = async (
       kind: draft.kind,
       pairedDraftId: draft.pairedDraftId,
       visibility: post.visibility,
+      createdAt: draft.createdAt,
       postId: post.id,
       postSlug: post.slug,
       authorDisplay: post.authorDisplay,
@@ -337,6 +395,7 @@ export const getStudioDraft = async (
     latestDraftJob,
     publishAuthor,
     project,
+    appliedShas,
   ] = await Promise.all([
     // id 가 없는 빈칸(기능 추가 전 본문)에 id 를 붙여 저장 (빈칸 채우기는 저장된 id 로 찾음)
     isDraftDocument(row.content) ? persistBlankIds(row.id, row.content) : null,
@@ -348,6 +407,7 @@ export const getStudioDraft = async (
     row.kind === 'comlog'
       ? getComlogProject(userId, repositoryId)
       : Promise.resolve(null),
+    getAppliedShas(userId, row.id),
   ]);
 
   return {
@@ -371,5 +431,6 @@ export const getStudioDraft = async (
     publishAuthor,
     projectVisibility: project?.visibility ?? null,
     comlogProject: project && { id: project.id, slug: project.slug },
+    appliedShas,
   };
 };

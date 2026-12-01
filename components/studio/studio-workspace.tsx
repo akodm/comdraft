@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { Editor } from '@tiptap/react';
 import DraftEditor from '@/components/studio/draft-editor';
 import QuotaExhaustedBanner from '@/components/studio/quota-exhausted-banner';
@@ -15,6 +21,7 @@ import { useReferenceLinks } from '@/hooks/use-reference-links';
 import { hasDraftBody } from '@/lib/studio/draft-blank';
 import {
   DEFAULT_PROMPT_OPTIONS,
+  type DraftKind,
   type PromptOptions as PromptOptionsValue,
 } from '@/lib/studio/options';
 import type { GenerationModel } from '@/lib/generation/contract';
@@ -23,6 +30,8 @@ import type { StudioDraft } from '@/lib/studio/queries';
 interface StudioWorkspaceProps {
   // null 이면 새 초안 화면
   draft: StudioDraft | null;
+  // 새 초안 화면에서 만들 초안 종류 (새 회차 화면은 comlog, 기본은 일반 글)
+  newDraftKind?: DraftKind;
   // 사용자 등급에서 고를 수 있는 모델 (모델 선택 화면에서 사용)
   allowedModels: GenerationModel[];
 }
@@ -35,17 +44,38 @@ interface StudioWorkspaceProps {
  * - 기본 옵션은 작성 요청 바로 위에 겹쳐 띄움: 펼치고 접어도 편집기와 작성 요청이 움직이지 않고,
  *   대신 패널 높이만큼 편집기 아래에 여백을 둬 마지막 줄이 패널에 가리지 않게 함
  */
-const StudioWorkspace = ({ draft, allowedModels }: StudioWorkspaceProps) => {
-  const { repository } = useStudio();
+const StudioWorkspace = ({
+  draft,
+  newDraftKind = 'post',
+  allowedModels,
+}: StudioWorkspaceProps) => {
+  const { repository, autoDraft, replaceCommits } = useStudio();
   const router = useLocalizedRouter();
+  const draftKind = draft?.kind ?? newDraftKind;
   // AI 작업: 초안 작성이 진행 중(또는 결과 반영 전)이면 편집기/참고 링크/제출 잠금,
-  // 결과가 반영되면 화면을 다시 불러와 새 본문을 편집기에 표시
+  // 결과가 반영되면 화면을 다시 불러와 새 본문을 편집기에 표시 (커밋 목록의 "적용됨" 표시도 다시 읽음)
   // 빈칸 채우기는 그 빈칸만 막고, 결과는 편집기가 그 빈칸에 넣음
+  const { refresh: refreshAutoDraft } = autoDraft;
+  const handleApplied = useCallback(() => {
+    router.refresh();
+    void refreshAutoDraft();
+  }, [router, refreshAutoDraft]);
   const generation = useGenerationJob({
     initialJob: draft?.resumableJob ?? null,
-    onApplied: router.refresh,
+    onApplied: handleApplied,
     onAwaitingInput: router.refresh,
   });
+  // 회차에 반영한 커밋 (바뀔 때만 다시 고르도록 문자열 키로 비교)
+  const appliedKey =
+    draft?.kind === 'comlog' ? draft.appliedShas.join(',') : '';
+
+  // 회차를 열면(또는 다시 작성한 결과가 반영되면) 그 회차에 반영한 커밋을 고른 상태로 시작
+  // - 반영한 커밋이 없으면(작성 전·작성 중) 사용자가 고른 커밋을 그대로 둠
+  useEffect(() => {
+    if (appliedKey) {
+      replaceCommits(appliedKey.split(','));
+    }
+  }, [appliedKey, replaceCommits]);
   // 작성 요청 영역의 진행 상태·실패 안내는 초안 작성 작업만 (빈칸 채우기 안내는 그 빈칸에)
   const draftJob = generation.job?.kind === 'draft' ? generation.job : null;
   const editorRef = useRef<Editor | null>(null);
@@ -181,6 +211,8 @@ const StudioWorkspace = ({ draft, allowedModels }: StudioWorkspaceProps) => {
           </PromptOptions>
           <PromptComposer
             draftId={draft?.id ?? null}
+            draftKind={draftKind}
+            appliedShas={draft?.appliedShas ?? []}
             options={options}
             pendingReferenceUrls={
               draft ? [] : referenceLinks.links.map(({ url }) => url)

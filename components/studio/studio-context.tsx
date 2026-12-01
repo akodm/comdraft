@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePathname } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import {
   useCommitHistory,
   type CommitHistory,
@@ -25,15 +25,27 @@ import type { DraftPublishState } from '@/components/studio/publish-state';
 import type { DraftStatus } from '@/lib/db/schema';
 import type { StudioCommit } from '@/lib/actions/studio';
 import type { GenerationCodeInput } from '@/lib/generation/contract';
-import type { StudioRepository } from '@/lib/studio/queries';
+import { getStudioComlogPath, isComlogView } from '@/lib/studio/comlog-view';
+import type { DraftKind } from '@/lib/studio/options';
+import type {
+  StudioDraftSummary,
+  StudioRepository,
+} from '@/lib/studio/queries';
 
-// 모바일에서 여는 사이드바 (PC 는 두 사이드바가 항상 보임)
-export type StudioPanel = 'drafts' | 'commits';
+// 모바일에서 여는 사이드바 (PC 는 항상 보임, comlog 는 회차 화면에서만 있는 회차 칸)
+export type StudioPanel = 'drafts' | 'comlog' | 'commits';
 
 interface StudioContextValue extends RemovedDrafts {
   repository: StudioRepository;
   // 스튜디오 기준 경로 (로케일 접두사 제외)
   basePath: string;
+  // 프로젝트 소개 경로 (로케일 접두사 제외, 새 회차는 뒤에 /new)
+  comlogPath: string;
+  // 보고 있는 초안 (새 초안·프로젝트 소개 화면이면 undefined / 종류는 목록에서 찾음)
+  activeDraftId: string | undefined;
+  activeDraftKind: DraftKind | null;
+  // 회차 칸을 보일지 (프로젝트 소개·새 회차 화면이거나 회차를 보고 있을 때)
+  isComlogView: boolean;
   commitHistory: CommitHistory;
   // 커밋 목록에 보여 줄 자동 초안 상태 (기준점·자동 대상·제외)
   autoDraft: AutoDraftState;
@@ -42,6 +54,8 @@ interface StudioContextValue extends RemovedDrafts {
   selectedCommits: StudioCommit[];
   toggleCommit: (sha: string) => void;
   clearCommits: () => void;
+  // 고른 커밋을 통째로 바꿈 (회차를 열 때 그 회차에 반영한 커밋으로 시작)
+  replaceCommits: (shas: readonly string[]) => void;
   // 작성 요청에 넣을 직접 입력 코드 (브라우저 메모리에만, 새로고침하면 사라짐)
   codeInputs: GenerationCodeInput[];
   // index 가 null 이면 추가, 아니면 그 자리의 코드를 바꿈
@@ -70,6 +84,7 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 
 interface StudioProviderProps {
   repository: StudioRepository;
+  drafts: StudioDraftSummary[];
   children: ReactNode;
 }
 
@@ -80,11 +95,19 @@ interface StudioProviderProps {
  */
 export const StudioProvider = ({
   repository,
+  drafts,
   children,
 }: StudioProviderProps) => {
   const pathname = usePathname();
+  const { draftId: activeDraftId } = useParams<{ draftId?: string }>();
+  const activeDraftKind =
+    drafts.find(({ id }) => id === activeDraftId)?.kind ?? null;
   const commitHistory = useCommitHistory(repository.id, repository.branch);
-  const autoDraft = useAutoDraftState(repository.id, repository.branch);
+  const autoDraft = useAutoDraftState(
+    repository.id,
+    repository.branch,
+    activeDraftId,
+  );
   const [selectedShas, setSelectedShas] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -152,6 +175,11 @@ export const StudioProvider = ({
 
   const clearCommits = useCallback(() => setSelectedShas(new Set()), []);
 
+  const replaceCommits = useCallback(
+    (shas: readonly string[]) => setSelectedShas(new Set(shas)),
+    [],
+  );
+
   const setOpenPanel = useCallback(
     (panel: StudioPanel | null) => {
       setOpened(panel ? { panel, path: pathname } : null);
@@ -204,12 +232,20 @@ export const StudioProvider = ({
     () => ({
       repository,
       basePath: `/dashboard/repositories/${repository.id}/drafts`,
+      comlogPath: getStudioComlogPath(repository.id),
+      activeDraftId,
+      activeDraftKind,
+      isComlogView: isComlogView(
+        pathname,
+        activeDraftKind ? { kind: activeDraftKind } : null,
+      ),
       commitHistory,
       autoDraft,
       selectedShas,
       selectedCommits,
       toggleCommit,
       clearCommits,
+      replaceCommits,
       codeInputs,
       saveCodeInput,
       removeCodeInput,
@@ -227,12 +263,15 @@ export const StudioProvider = ({
     }),
     [
       repository,
+      activeDraftId,
+      activeDraftKind,
       commitHistory,
       autoDraft,
       selectedShas,
       selectedCommits,
       toggleCommit,
       clearCommits,
+      replaceCommits,
       codeInputs,
       saveCodeInput,
       removeCodeInput,

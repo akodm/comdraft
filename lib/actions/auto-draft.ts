@@ -144,7 +144,9 @@ export interface AutoDraftSkipped {
 }
 
 export type AutoDraftStateResult =
-  | { status: 'off' | 'not_found' | 'error' }
+  | { status: 'not_found' | 'error' }
+  // 자동 초안이 꺼져 있어도 회차는 스튜디오에서 직접 쓰므로 "적용됨" 표시는 함
+  | { status: 'off'; appliedShas: string[] }
   | ({
       status: 'ok';
       // 묶음의 첫 커밋 (대상이 없으면 null)
@@ -217,7 +219,10 @@ export async function loadAutoDraftState(
   const setting = await getAutoDraftSetting(user.id, repositoryId);
 
   if (!setting?.enabled) {
-    return { status: 'off' };
+    return {
+      status: 'off',
+      appliedShas: draftId ? await getAppliedShas(user.id, draftId) : [],
+    };
   }
 
   try {

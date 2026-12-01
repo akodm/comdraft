@@ -20,18 +20,27 @@ import type { StudioCommit } from '@/lib/actions/studio';
 import {
   getCommitMarkers,
   getCommitMenu,
+  type CommitMarker,
   type MarkerState,
 } from '@/lib/auto-draft/markers';
 import { MAX_GENERATION_COMMITS } from '@/lib/generation/limits';
 import { shortSha } from '@/lib/studio/draft-content';
+import type { DraftKind } from '@/lib/studio/options';
 
 // 목록 끝이 스크롤 영역 아래 이만큼 가까워지면 다음 30개 요청
 const PRELOAD_MARGIN = '200px';
+
+// 자동 초안이 꺼져 있을 때도 보이는 "적용됨" 표시
+const APPLIED_MARKERS: CommitMarker[] = [{ kind: 'applied' }];
 
 interface CommitRowProps {
   commit: StudioCommit;
   isSelected: boolean;
   onToggle: (sha: string) => void;
+  // 보고 있는 초안의 종류 (적용됨 문구용)
+  draftKind: DraftKind | null;
+  // 자동 초안이 꺼져 있을 때 이 커밋이 보고 있는 초안에 적용됐는지 (켜져 있으면 표시 계산에 포함)
+  isApplied: boolean;
   // 자동 초안이 꺼져 있거나 상태를 모르면 null (표시와 메뉴를 숨김)
   autoDraft: {
     markerState: MarkerState;
@@ -45,6 +54,8 @@ const CommitRow = ({
   commit,
   isSelected,
   onToggle,
+  draftKind,
+  isApplied,
   autoDraft,
 }: CommitRowProps) => {
   const { t } = useLingui();
@@ -86,6 +97,7 @@ const CommitRow = ({
         <div className="flex shrink-0 items-center">
           <CommitMarkers
             markers={getCommitMarkers(commit, autoDraft.markerState)}
+            draftKind={draftKind}
           />
           {/* 머지 커밋은 기준점·제외 대상이 아니라 메뉴 자리만 둠 */}
           {menu ? (
@@ -99,6 +111,9 @@ const CommitRow = ({
             <span aria-hidden className="size-6" />
           )}
         </div>
+      )}
+      {!autoDraft && isApplied && (
+        <CommitMarkers markers={APPLIED_MARKERS} draftKind={draftKind} />
       )}
       <a
         href={commit.htmlUrl}
@@ -239,8 +254,14 @@ interface CommitSidebarProps {
  */
 const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
   const { t } = useLingui();
-  const { commitHistory, autoDraft, selectedShas, toggleCommit, setOpenPanel } =
-    useStudio();
+  const {
+    commitHistory,
+    autoDraft,
+    activeDraftKind,
+    selectedShas,
+    toggleCommit,
+    setOpenPanel,
+  } = useStudio();
   const { commits, state, hasMore, loadMore } = commitHistory;
   const selectedCount = selectedShas.size;
   const sidebarWidth = useSidebarWidth('commits');
@@ -275,6 +296,14 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
       appliedShas: new Set(autoDraftState.appliedShas),
     };
   }, [autoDraftState]);
+  // 자동 초안이 꺼져 있으면 적용됨 표시만 (회차는 스튜디오에서 직접 쓰므로)
+  const offAppliedShas = useMemo(
+    () =>
+      new Set(
+        autoDraftState?.status === 'off' ? autoDraftState.appliedShas : [],
+      ),
+    [autoDraftState],
+  );
   const { run: runAutoDraftAction, isPending: isAutoDraftPending } = autoDraft;
   const rowAutoDraft = useMemo(
     () =>
@@ -373,6 +402,8 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
             commit={commit}
             isSelected={selectedShas.has(commit.sha)}
             onToggle={toggleCommit}
+            draftKind={activeDraftKind}
+            isApplied={offAppliedShas.has(commit.sha)}
             autoDraft={rowAutoDraft}
           />
         ))}

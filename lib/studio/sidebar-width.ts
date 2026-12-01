@@ -11,7 +11,8 @@ export const SIDEBAR_WIDTH = {
   step: 16,
 } as const;
 
-export type SidebarWidthKey = 'drafts' | 'commits';
+// comlog: 회차 칸 (너비는 고정, 접힘 상태만 저장)
+export type SidebarWidthKey = 'drafts' | 'commits' | 'comlog';
 
 // 브라우저 저장소 키 (사이드바마다 따로)
 export const getSidebarWidthStorageKey = (key: SidebarWidthKey) =>
@@ -31,3 +32,11 @@ export const parseStoredSidebarWidth = (value: string | null) => {
     ? clampSidebarWidth(width)
     : SIDEBAR_WIDTH.default;
 };
+
+// 접을 수 있는 사이드바의 접힘 상태 저장 키 (너비 키와 따로)
+export const getSidebarCollapsedStorageKey = (key: SidebarWidthKey) =>
+  `comdraft:studio:sidebar-collapsed:${key}`;
+
+// 저장값이 "1" 일 때만 접힘 (없거나 다른 값이면 펼침)
+export const parseStoredSidebarCollapsed = (value: string | null) =>
+  value === '1';

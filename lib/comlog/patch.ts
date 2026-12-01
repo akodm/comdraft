@@ -1,4 +1,10 @@
-import { COMLOG_MAX_TECH, parseDemoUrl, removeTech } from '@/lib/comlog/rules';
+import {
+  COMLOG_INTRO_MAX_LENGTH,
+  COMLOG_MAX_TECH,
+  COMLOG_NAME_MAX_LENGTH,
+  parseDemoUrl,
+  removeTech,
+} from '@/lib/comlog/rules';
 import type { ComlogVisibility } from '@/lib/comlog/rules';
 import {
   COMLOG_PROJECT_STATUSES,
@@ -14,9 +20,6 @@ import { normalizeTag } from '@/lib/posts/tags';
  * - 서버 액션 인자는 신뢰하지 않으므로 모든 값을 여기서 확인함
  * - 대표 이미지 소유 확인처럼 DB 가 필요한 검증은 store 에서 따로 함
  */
-
-export const COMLOG_NAME_MAX_LENGTH = 60;
-export const COMLOG_INTRO_MAX_LENGTH = 2000;
 
 const VISIBILITIES: readonly ComlogVisibility[] = [
   'public',
