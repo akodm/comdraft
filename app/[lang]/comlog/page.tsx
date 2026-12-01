@@ -76,7 +76,8 @@ export default async function ComlogPage({ searchParams }: ComlogPageProps) {
     listComlogProjects(page),
   ]);
 
-  if (totalPages > 0 && page > totalPages) {
+  // 1쪽은 비어 있어도 안내를 보여 주고, 그 뒤 쪽은 마지막 쪽을 넘으면(프로젝트가 없어도) 404
+  if (page > 1 && page > totalPages) {
     notFound();
   }
 

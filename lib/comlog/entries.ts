@@ -32,20 +32,40 @@ export interface ComlogEntryListItem {
   thumbnailUrl: string | null;
   // 실효 비공개 (작성자에게만 보이므로 작성자 화면에서만 true 가 나옴)
   isPrivate: boolean;
+  // 회차 자체가 일부 공개 (작성자 화면의 표시용, 남에게는 keepId 로 남긴 회차에서만 true)
+  isUnlisted: boolean;
 }
 
 /**
- * 보는 사람이 볼 수 있는 회차만 화면 항목으로 (들어온 순서 = 최신순 유지)
- * - 비공개 회차는 작성자에게만 남고 "비공개" 표시를 붙임
+ * 프로젝트 회차 목록·이전/다음에 오르는 회차인지
+ * - 볼 수 있어야 하고(canViewEntry), 작성자가 아니면 회차 자체가 일부 공개인 것은 주소로만 열림 (목록에서 뺌)
+ * - 회차가 공개면 프로젝트가 일부 공개여도(주소로 연 프로젝트 페이지) 목록에 오름
+ * - keepId: 지금 연 회차 (일부 공개여도 이전/다음 계산 기준으로 남김)
+ */
+const isOnProjectList = (
+  row: ComlogEntryRow,
+  access: ComlogAccess,
+  viewerId: string | null,
+  keepId?: string,
+): boolean =>
+  canViewEntry(access, row, viewerId) &&
+  (viewerId === access.ownerId ||
+    row.visibility !== 'unlisted' ||
+    row.id === keepId);
+
+/**
+ * 프로젝트 회차 목록에 오르는 회차만 화면 항목으로 (들어온 순서 = 최신순 유지)
+ * - 비공개·일부 공개 회차는 작성자에게만 남고 각각 표시를 붙임
  * - 밴된 회차, 꺼짐·밴된 프로젝트의 회차는 작성자에게도 빠짐
  */
 export const toEntryListItems = (
   rows: ComlogEntryRow[],
   access: ComlogAccess,
   viewerId: string | null,
+  keepId?: string,
 ): ComlogEntryListItem[] =>
   rows
-    .filter((row) => canViewEntry(access, row, viewerId))
+    .filter((row) => isOnProjectList(row, access, viewerId, keepId))
     .map((row) => ({
       id: row.id,
       slug: row.slug,
@@ -56,11 +76,12 @@ export const toEntryListItems = (
       isPrivate:
         effectiveVisibility(access.projectVisibility, row.visibility) ===
         'private',
+      isUnlisted: row.visibility === 'unlisted',
     }));
 
 /**
  * 회차 상세의 이전(더 오래된)·다음(더 최근) 회차
- * - items 는 toEntryListItems 결과(최신순)라 볼 수 없는 회차는 이미 빠져 있음
+ * - items 는 toEntryListItems(…, 지금 연 회차 id) 결과(최신순)라 목록에 오르지 않는 회차는 이미 빠져 있음
  */
 export const pickAdjacentEntries = <T extends { id: string }>(
   items: T[],

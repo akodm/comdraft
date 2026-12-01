@@ -43,20 +43,42 @@ const rows = [
 ];
 
 describe('toEntryListItems', () => {
-  it('남에게는 비공개·밴 회차를 빼고 최신순을 유지한다', () => {
+  it('남에게는 비공개·밴·일부 공개 회차를 빼고 최신순을 유지한다', () => {
     const items = toEntryListItems(rows, access(), 'someone');
 
-    expect(items.map((item) => item.id)).toEqual(['e2', 'e1']);
+    expect(items.map((item) => item.id)).toEqual(['e1']);
     expect(items.every((item) => !item.isPrivate)).toBe(true);
   });
 
-  it('작성자에게는 비공개 회차가 비공개 표시와 함께 남는다 (밴은 작성자에게도 숨김)', () => {
+  it('일부 공개 프로젝트를 주소로 연 사람에게도 공개 회차는 목록에 나온다', () => {
+    const items = toEntryListItems(
+      rows,
+      access({ projectVisibility: 'unlisted' }),
+      null,
+    );
+
+    expect(items.map((item) => item.id)).toEqual(['e1']);
+  });
+
+  it('지금 연 일부 공개 회차는 keepId 로 남겨 이전/다음 기준으로 쓴다', () => {
+    const items = toEntryListItems(rows, access(), null, 'e2');
+
+    expect(items.map((item) => item.id)).toEqual(['e2', 'e1']);
+    // 볼 수 없는 회차는 keepId 여도 남기지 않음
+    expect(
+      toEntryListItems(rows, access(), null, 'e4').map((item) => item.id),
+    ).toEqual(['e1']);
+  });
+
+  it('작성자에게는 비공개·일부 공개 회차가 표시와 함께 남는다 (밴은 작성자에게도 숨김)', () => {
     const items = toEntryListItems(rows, access(), OWNER);
 
-    expect(items.map((item) => [item.id, item.isPrivate])).toEqual([
-      ['e4', true],
-      ['e2', false],
-      ['e1', false],
+    expect(
+      items.map((item) => [item.id, item.isPrivate, item.isUnlisted]),
+    ).toEqual([
+      ['e4', true, false],
+      ['e2', false, true],
+      ['e1', false, false],
     ]);
   });
 
@@ -93,33 +115,49 @@ describe('toEntryListItems', () => {
       publishedAt: new Date(Date.UTC(2026, 10, 1)),
       thumbnailUrl: null,
       isPrivate: false,
+      isUnlisted: false,
     });
   });
 });
 
 describe('pickAdjacentEntries', () => {
-  it('이전(더 오래된)·다음(더 최근) 회차는 보는 사람이 볼 수 있는 회차 사이에서 고른다', () => {
+  it('이전(더 오래된)·다음(더 최근) 회차는 목록에 오르는 회차 사이에서 고른다 (비공개·밴·일부 공개는 건너뜀)', () => {
     const items = toEntryListItems(
-      [...rows, row('e0', 0)],
+      [row('e5', 5), ...rows, row('e0', 0)],
       access(),
       'someone',
     );
 
-    // 남에게는 e4(비공개)·e3(밴)이 없으므로 e2 의 다음은 없음
-    expect(pickAdjacentEntries(items, 'e2')).toEqual({
-      previous: expect.objectContaining({ id: 'e1' }),
-      next: null,
-    });
+    // 남에게는 e4(비공개)·e3(밴)·e2(일부 공개)가 없으므로 e1 의 다음은 e5
     expect(pickAdjacentEntries(items, 'e1')).toEqual({
       previous: expect.objectContaining({ id: 'e0' }),
-      next: expect.objectContaining({ id: 'e2' }),
+      next: expect.objectContaining({ id: 'e5' }),
     });
   });
 
-  it('작성자에게는 비공개 회차도 이전/다음에 들어간다', () => {
+  it('일부 공개 회차를 직접 열면 그 회차 기준으로 앞뒤 공개 회차를 고른다', () => {
+    const items = toEntryListItems(
+      [row('e5', 5), ...rows, row('e0', 0)],
+      access(),
+      null,
+      'e2',
+    );
+
+    expect(pickAdjacentEntries(items, 'e2')).toEqual({
+      previous: expect.objectContaining({ id: 'e1' }),
+      next: expect.objectContaining({ id: 'e5' }),
+    });
+    // 공개 회차의 이전/다음에는 일부 공개 회차가 끼지 않음
+    expect(
+      pickAdjacentEntries(toEntryListItems(rows, access(), null, 'e1'), 'e1'),
+    ).toEqual({ previous: null, next: null });
+  });
+
+  it('작성자에게는 비공개·일부 공개 회차도 이전/다음에 들어간다', () => {
     const items = toEntryListItems(rows, access(), OWNER);
 
     expect(pickAdjacentEntries(items, 'e2').next?.id).toBe('e4');
+    expect(pickAdjacentEntries(items, 'e1').next?.id).toBe('e2');
   });
 
   it('목록에 없는 회차면 둘 다 null', () => {

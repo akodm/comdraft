@@ -474,7 +474,8 @@ export const getComlogEntryPage = cache(
         : Promise.resolve(null),
     ]);
     const { previous, next } = pickAdjacentEntries(
-      toEntryListItems(rows, access, viewerId),
+      // 지금 연 회차는 일부 공개여도 기준으로 남김 (앞뒤는 목록에 오르는 회차만)
+      toEntryListItems(rows, access, viewerId, row.id),
       row.id,
     );
 

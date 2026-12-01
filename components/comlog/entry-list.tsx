@@ -1,5 +1,8 @@
 import { Trans } from '@lingui/react/macro';
-import { PrivateBadge } from '@/components/comlog/project-badges';
+import {
+  PrivateBadge,
+  UnlistedBadge,
+} from '@/components/comlog/project-badges';
 import LocalizedLink from '@/components/shared/localized-link';
 import { formatDateTime } from '@/lib/dashboard/format';
 import type { ComlogEntryListItem } from '@/lib/comlog/entries';
@@ -15,7 +18,7 @@ interface EntryListProps {
 /**
  * 프로젝트 페이지의 회차 목록 (최신순): 제목, 게시 시각, 발췌, 썸네일(본문 첫 이미지, 없으면 그리지 않음)
  * - 게시 시각은 날짜와 시각까지 (매일 검수 루틴이 지난 하루 회차를 찾는 기준)
- * - 작성자에게만 보이는 비공개 회차는 "비공개" 표시
+ * - 비공개·일부 공개 회차는 작성자에게만 보이고 각각 "비공개"·"일부 공개" 표시
  */
 const EntryList = ({ project, entries, locale }: EntryListProps) => {
   if (entries.length === 0) {
@@ -37,6 +40,7 @@ const EntryList = ({ project, entries, locale }: EntryListProps) => {
                   {formatDateTime(entry.publishedAt, locale)}
                 </time>
                 {entry.isPrivate && <PrivateBadge />}
+                {!entry.isPrivate && entry.isUnlisted && <UnlistedBadge />}
               </div>
               <h3 className="line-clamp-2 text-[16px] leading-[1.45] font-bold tracking-[-0.3px] wrap-anywhere text-ink pc:text-[19px]">
                 {/* 줄 전체를 덮는 링크 */}
