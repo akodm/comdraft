@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { isAuthorizedCronRequest } from '@/lib/seo/cron';
-import { buildBlogPostingJsonLd, serializeJsonLd } from '@/lib/seo/json-ld';
+import {
+  buildBlogPostingJsonLd,
+  buildComlogProjectJsonLd,
+  serializeJsonLd,
+} from '@/lib/seo/json-ld';
 import { buildWebsiteOpenGraph } from '@/lib/seo/open-graph';
 import { truncateOgText } from '@/lib/seo/og-text';
 import { buildRobots } from '@/lib/seo/robots';
-import { buildSitemapEntries } from '@/lib/seo/sitemap';
+import {
+  buildComlogSitemapEntries,
+  buildSitemapEntries,
+} from '@/lib/seo/sitemap';
 import { buildLocalizedAlternates } from '@/lib/seo/urls';
 
 const ORIGIN = 'https://comdraft.dev';
@@ -63,6 +70,51 @@ describe('buildSitemapEntries', () => {
   it('게시글은 게시 언어의 인코딩된 대표 주소와 수정 시각', () => {
     expect(entries[8]).toEqual({
       url: `https://comdraft.dev/en/posts/${encodeURIComponent('한글 제목-a1B2c3D4e5')}`,
+      lastModified: updatedAt,
+      changeFrequency: 'monthly',
+    });
+  });
+});
+
+describe('buildComlogSitemapEntries', () => {
+  const projectId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const updatedAt = new Date('2026-11-20T00:00:00Z');
+  const entries = buildComlogSitemapEntries(ORIGIN, {
+    projects: [{ id: projectId, slug: '프로젝트', updatedAt }],
+    entries: [
+      {
+        project: { id: projectId, slug: '프로젝트' },
+        id: 'a1B2c3D4e5',
+        slug: '회차',
+        locale: 'en',
+        updatedAt,
+      },
+    ],
+  });
+  const projectSegment = encodeURIComponent(`프로젝트-${projectId}`);
+
+  it('목록과 프로젝트 페이지는 언어마다 한 줄씩 hreflang 으로 묶는다', () => {
+    expect(entries.slice(0, 4).map((e) => e.url)).toEqual([
+      'https://comdraft.dev/ko/comlog',
+      'https://comdraft.dev/en/comlog',
+      `https://comdraft.dev/ko/comlog/${projectSegment}`,
+      `https://comdraft.dev/en/comlog/${projectSegment}`,
+    ]);
+    expect(entries[2]).toEqual({
+      url: `https://comdraft.dev/ko/comlog/${projectSegment}`,
+      lastModified: updatedAt,
+      alternates: {
+        languages: {
+          ko: `https://comdraft.dev/ko/comlog/${projectSegment}`,
+          en: `https://comdraft.dev/en/comlog/${projectSegment}`,
+        },
+      },
+    });
+  });
+
+  it('회차는 게시 언어의 인코딩된 대표 주소와 수정 시각', () => {
+    expect(entries[4]).toEqual({
+      url: `https://comdraft.dev/en/comlog/${projectSegment}/${encodeURIComponent('회차-a1B2c3D4e5')}`,
       lastModified: updatedAt,
       changeFrequency: 'monthly',
     });
@@ -147,6 +199,56 @@ describe('JSON-LD', () => {
 
     expect(ld.author).toEqual({ '@type': 'Person', name: 'a' });
     expect(ld).not.toHaveProperty('keywords');
+  });
+
+  it('회차는 속한 프로젝트를 isPartOf 로 가리킨다', () => {
+    const ld = buildBlogPostingJsonLd({
+      url: 'u',
+      title: 't',
+      description: 'd',
+      image: 'i',
+      publishedAt: new Date(0),
+      updatedAt: new Date(0),
+      authorName: 'a',
+      authorUrl: null,
+      tags: [],
+      locale: 'ko',
+      isPartOf: { name: 'comdraft', url: 'p' },
+    });
+
+    expect(ld.isPartOf).toEqual({
+      '@type': 'CollectionPage',
+      name: 'comdraft',
+      url: 'p',
+    });
+  });
+
+  it('comlog 프로젝트는 CollectionPage 로 이름·소개·기술 스택·작성자를 담는다', () => {
+    expect(
+      buildComlogProjectJsonLd({
+        url: 'u',
+        name: 'comdraft',
+        description: '',
+        image: 'i',
+        updatedAt: new Date(0),
+        authorName: 'a',
+        authorUrl: 'https://github.com/akodm',
+        techStack: ['nextjs'],
+      }),
+    ).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'comdraft',
+      url: 'u',
+      image: 'i',
+      dateModified: '1970-01-01T00:00:00.000Z',
+      keywords: 'nextjs',
+      author: {
+        '@type': 'Person',
+        name: 'a',
+        url: 'https://github.com/akodm',
+      },
+    });
   });
 
   it('script 안에 넣어도 태그가 닫히지 않도록 < 를 이스케이프', () => {

@@ -95,6 +95,16 @@ export const getPublishedPost = cache(
   },
 );
 
+/**
+ * 게시글 본문의 첫 번째 이미지 주소 (게시 때 공개 버킷 주소로 정리됨, 없으면 null)
+ * - 본문 전체를 가져오지 않고 DB 에서 첫 이미지 주소만 뽑음 (인용구 등 안쪽 이미지도 본문 순서대로)
+ * - 게시글 목록과 comlog 회차 목록이 같은 규칙을 씀
+ */
+export const firstImageSrc = () =>
+  sql<
+    string | null
+  >`nullif(jsonb_path_query_first(${post.content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`;
+
 export interface PostListItem {
   id: string;
   slug: string;
@@ -135,9 +145,7 @@ export const getPostListPage = async (
         slug: post.slug,
         title: post.title,
         excerpt: post.excerpt,
-        thumbnailUrl: sql<
-          string | null
-        >`nullif(jsonb_path_query_first(${post.content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`,
+        thumbnailUrl: firstImageSrc(),
       })
       .from(post)
       .where(where)

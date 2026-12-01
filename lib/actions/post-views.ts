@@ -6,6 +6,7 @@ import { isPostId } from '@/lib/posts/post-id';
 import { getViewerKey, VIEWER_COOKIE } from '@/lib/posts/post-view';
 import { verifyViewerCookie } from '@/lib/posts/viewer-cookie';
 import { consumeAnonymousViewAttempt } from '@/lib/posts/view-limit';
+import { getComlogEntryOwnerId } from '@/lib/comlog/queries';
 import { getPostAuthorId, recordViewIfDue } from '@/lib/posts/views';
 import { getClientIp } from '@/lib/request-ip';
 import { reportError } from '@/lib/observability/report-error';
@@ -17,10 +18,29 @@ import { reportError } from '@/lib/observability/report-error';
  * - 비로그인 조회는 IP 당 횟수를 제한 (쿠키를 버리며 반복하는 부풀리기 방지)
  */
 export async function recordPostView(postId: string): Promise<void> {
+  await recordView(postId, getPostAuthorId, 'posts.record-view');
+}
+
+/**
+ * comlog 회차 상세의 조회 기록 (규칙은 게시글과 같고, 셀 회차인지만 comlog 공개 규칙으로 판단)
+ * - 일반 게시글 판단(getPostAuthorId)은 회차를 세지 않으므로 따로 둠
+ */
+export async function recordComlogEntryView(postId: string): Promise<void> {
+  await recordView(postId, getComlogEntryOwnerId, 'comlog.record-view');
+}
+
+// 조회를 셀 글이면 작성자 id, 아니면 null 을 돌려주는 조회 함수
+type FindAuthorId = (postId: string) => Promise<string | null>;
+
+async function recordView(
+  postId: string,
+  findAuthorId: FindAuthorId,
+  errorScope: string,
+): Promise<void> {
   if (typeof postId !== 'string' || !isPostId(postId)) return;
 
   try {
-    const authorId = await getPostAuthorId(postId);
+    const authorId = await findAuthorId(postId);
 
     if (!authorId) return;
 
@@ -47,6 +67,6 @@ export async function recordPostView(postId: string): Promise<void> {
     await recordViewIfDue(postId, viewerKey);
   } catch (error) {
     // 조회 기록 실패는 글 읽기에 영향을 주지 않음
-    reportError(error, 'posts.record-view', { postId });
+    reportError(error, errorScope, { postId });
   }
 }

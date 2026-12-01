@@ -12,9 +12,18 @@ interface BlogPostingInput {
   authorUrl: string | null;
   tags: string[];
   locale: Locale;
+  // comlog 회차가 속한 프로젝트 페이지 (일반 게시글은 없음)
+  isPartOf?: { name: string; url: string };
 }
 
-// 게시글 상세의 구조화 데이터 (schema.org BlogPosting)
+// 작성자 (GitHub 프로필 주소가 없으면 넣지 않음)
+const person = (name: string, url: string | null) => ({
+  '@type': 'Person',
+  name,
+  ...(url ? { url } : {}),
+});
+
+// 게시글·comlog 회차 상세의 구조화 데이터 (schema.org BlogPosting)
 export const buildBlogPostingJsonLd = (input: BlogPostingInput) => ({
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
@@ -27,11 +36,45 @@ export const buildBlogPostingJsonLd = (input: BlogPostingInput) => ({
   dateModified: input.updatedAt.toISOString(),
   inLanguage: input.locale,
   ...(input.tags.length > 0 ? { keywords: input.tags.join(', ') } : {}),
-  author: {
-    '@type': 'Person',
-    name: input.authorName,
-    ...(input.authorUrl ? { url: input.authorUrl } : {}),
-  },
+  author: person(input.authorName, input.authorUrl),
+  ...(input.isPartOf
+    ? {
+        isPartOf: {
+          '@type': 'CollectionPage',
+          name: input.isPartOf.name,
+          url: input.isPartOf.url,
+        },
+      }
+    : {}),
+});
+
+interface ComlogProjectInput {
+  url: string;
+  name: string;
+  description: string;
+  image: string;
+  updatedAt: Date;
+  authorName: string;
+  authorUrl: string | null;
+  techStack: string[];
+}
+
+/**
+ * comlog 프로젝트 페이지의 구조화 데이터 (회차를 모은 페이지라 schema.org CollectionPage)
+ * - 작성자는 프로젝트의 작성자 표시 설정을 따른 값
+ */
+export const buildComlogProjectJsonLd = (input: ComlogProjectInput) => ({
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: input.name,
+  ...(input.description ? { description: input.description } : {}),
+  url: input.url,
+  image: input.image,
+  dateModified: input.updatedAt.toISOString(),
+  ...(input.techStack.length > 0
+    ? { keywords: input.techStack.join(', ') }
+    : {}),
+  author: person(input.authorName, input.authorUrl),
 });
 
 /**
