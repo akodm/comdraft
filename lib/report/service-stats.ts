@@ -2,6 +2,7 @@ import 'server-only';
 import { and, eq, gte, lt } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { draftPrompt, post, user } from '@/lib/db/schema';
+import { regularPostCondition } from '@/lib/posts/kind';
 import type { ServiceStats } from '@/lib/report/format';
 
 /**
@@ -33,7 +34,11 @@ export const fetchServiceStats = async ({
     db.$count(draftPrompt, and(createdIn, eq(draftPrompt.status, 'failed'))),
     db.$count(
       post,
-      and(gte(post.publishedAt, start), lt(post.publishedAt, end)),
+      and(
+        regularPostCondition(),
+        gte(post.publishedAt, start),
+        lt(post.publishedAt, end),
+      ),
     ),
   ]);
 

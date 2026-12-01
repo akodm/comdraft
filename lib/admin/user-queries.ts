@@ -8,10 +8,10 @@ import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { session, user } from '@/lib/db/schema/auth';
 import { draftPrompt } from '@/lib/db/schema/draft';
 import { post } from '@/lib/db/schema/post';
-import { regularPostCondition } from '@/lib/posts/kind';
 import { quotaPlan } from '@/lib/db/schema/quota';
 import { getUserQuota } from '@/lib/generation/quota-queries';
 import type { QuotaSummary } from '@/lib/generation/quota';
+import { regularPostCondition } from '@/lib/posts/kind';
 
 /**
  * 어드민 사용자 조회 (읽기 전용)

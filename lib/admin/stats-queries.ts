@@ -15,10 +15,10 @@ import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { user } from '@/lib/db/schema/auth';
 import { draftPrompt } from '@/lib/db/schema/draft';
 import { post } from '@/lib/db/schema/post';
-import { regularPostCondition } from '@/lib/posts/kind';
 import { quotaPlan } from '@/lib/db/schema/quota';
 import type { GenerationModel } from '@/lib/generation/contract';
 import { toQuotaPlan } from '@/lib/generation/quota';
+import { regularPostCondition } from '@/lib/posts/kind';
 
 /**
  * 어드민 대시보드 조회 (읽기 전용)
