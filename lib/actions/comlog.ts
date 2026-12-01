@@ -10,6 +10,7 @@ import {
   updateComlogProject,
   type ComlogProjectPatch,
 } from '@/lib/comlog/store';
+import { isProjectPatch } from '@/lib/comlog/patch';
 import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { reportError } from '@/lib/observability/report-error';
 import { getStudioRepository } from '@/lib/studio/queries';
@@ -64,6 +65,11 @@ export async function saveComlogProject(
 
   if (!repository) {
     return 'not_found';
+  }
+
+  // 객체가 아닌 인자(null 등)는 GitHub 를 부르기 전에 거부 (500 이 아니라 invalid)
+  if (!isProjectPatch(patch)) {
+    return 'invalid';
   }
 
   await refreshProjectRepoPrivacy(user.id, repository.id);

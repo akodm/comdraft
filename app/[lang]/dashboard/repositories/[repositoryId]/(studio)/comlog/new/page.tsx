@@ -4,6 +4,7 @@ import { requireSession } from '@/lib/auth/session';
 import { getComlogProject } from '@/lib/comlog/store';
 import { getAllowedModels } from '@/lib/generation/models';
 import { initLingui } from '@/lib/i18n/server';
+import { getRecommendPreset } from '@/lib/studio/comlog-editor';
 import { getStudioRepository } from '@/lib/studio/queries';
 
 interface NewComlogEntryPageProps {
@@ -30,6 +31,7 @@ export default async function NewComlogEntryPage({
       draft={null}
       newDraftKind="comlog"
       allowedModels={getAllowedModels(user.role)}
+      recommendPreset={await getRecommendPreset(user.id, repositoryId)}
     />
   );
 }

@@ -41,6 +41,17 @@ export interface ComlogEditorData {
   author: PublishAuthor;
 }
 
+/**
+ * 자동 초안 프리셋이 비었거나 짧아 회차 품질 안내를 보일지 (소개 편집·회차 작성 화면 공통, 설계 §7)
+ */
+export const getRecommendPreset = async (
+  userId: string,
+  repositoryId: string,
+): Promise<boolean> =>
+  shouldRecommendPreset(
+    (await getAutoDraftSetting(userId, repositoryId))?.prompt ?? '',
+  );
+
 // 이미지 주소는 경로만 저장하므로 공개 주소로 바꿈
 const getCoverUrl = async (imageId: string | null) => {
   if (!imageId) {
@@ -70,14 +81,14 @@ export const getComlogEditorData = async (
     return null;
   }
 
-  const [[repository], coverUrl, setting, author] = await Promise.all([
+  const [[repository], coverUrl, recommendPreset, author] = await Promise.all([
     db
       .select({ isPrivate: githubRepository.isPrivate })
       .from(githubRepository)
       .where(eq(githubRepository.id, repositoryId))
       .limit(1),
     getCoverUrl(project.coverImageId),
-    getAutoDraftSetting(userId, repositoryId),
+    getRecommendPreset(userId, repositoryId),
     getPublishAuthor(userId, {
       mode: project.authorDisplay,
       nickname: project.authorNickname,
@@ -102,7 +113,7 @@ export const getComlogEditorData = async (
       banReason: project.banReason,
     },
     isPrivateRepository: repository?.isPrivate ?? true,
-    recommendPreset: shouldRecommendPreset(setting?.prompt ?? ''),
+    recommendPreset,
     author,
   };
 };

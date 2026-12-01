@@ -105,11 +105,17 @@ const isOneOf = <T extends string>(
   value: unknown,
 ): value is T => values.some((item) => item === value);
 
+/** 서버 액션 인자는 아무 값이나 올 수 있으므로 객체(배열 제외)만 수정 입력으로 받음 */
+export const isProjectPatch = (value: unknown): value is ComlogProjectPatch =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** 올바르지 않은 값이 하나라도 있으면 null (부분 저장 없음) */
 export function buildProjectUpdate(
   current: CurrentProject,
   patch: ComlogProjectPatch,
 ): ComlogProjectUpdate | null {
+  if (!isProjectPatch(patch)) return null;
+
   const update: ComlogProjectUpdate = {};
 
   if (patch.name !== undefined) {

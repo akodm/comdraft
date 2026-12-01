@@ -1,7 +1,7 @@
 'use server';
 
 import type { JSONContent } from '@tiptap/core';
-import { refresh, revalidatePath } from 'next/cache';
+import { refresh } from 'next/cache';
 import { and, eq, not, sql } from 'drizzle-orm';
 import { requireSession } from '@/lib/auth/session';
 import {
@@ -11,6 +11,7 @@ import {
   setProjectAuthorIfUnset,
 } from '@/lib/comlog/store';
 import { getComlogEntryPath } from '@/lib/comlog/paths';
+import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { db } from '@/lib/db';
 import { draft, post, type PostVisibility } from '@/lib/db/schema';
 import {
@@ -18,12 +19,7 @@ import {
   lockingJobExists,
   syncDraftJobs,
 } from '@/lib/generation/jobs';
-import {
-  isLocale,
-  LOCALES,
-  localizePath,
-  type Locale,
-} from '@/lib/i18n/config';
+import { isLocale, type Locale } from '@/lib/i18n/config';
 import {
   markImagesUsed,
   readDraftContentForUpdate,
@@ -67,14 +63,6 @@ export type PublishDraftResult =
   // comlog 회차인데 프로젝트가 없거나 꺼져 있음 (게시할 수 없음)
   | { status: 'comlog_disabled' }
   | { status: 'not_found' };
-
-// comlog 공개 화면 캐시 비우기: /comlog 아래(목록·프로젝트·회차)를 모든 로케일에서 한 번에
-// - 프로젝트·회차 경로를 하나씩 짚는 대신 layout 범위로 비움 (회차 하나가 목록·이전/다음에 모두 걸림)
-const revalidateComlogPages = () => {
-  for (const locale of LOCALES) {
-    revalidatePath(localizePath(locale, '/comlog'), 'layout');
-  }
-};
 
 /**
  * 초안 게시 (다시 게시도 같은 액션)

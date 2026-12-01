@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProjectUpdate } from '@/lib/comlog/patch';
+import { buildProjectUpdate, isProjectPatch } from '@/lib/comlog/patch';
 
 const current = {
   name: 'Old',
@@ -83,5 +83,23 @@ describe('buildProjectUpdate', () => {
       authorNickname: null,
       showAuthorProfile: false,
     });
+  });
+});
+
+describe('isProjectPatch', () => {
+  it('객체만 수정 입력으로 받음', () => {
+    expect(isProjectPatch({})).toBe(true);
+    expect(isProjectPatch({ name: 'a' })).toBe(true);
+  });
+
+  it('null·배열·원시값은 거부 (서버 액션 인자를 신뢰하지 않음)', () => {
+    for (const value of [null, undefined, [], 'name', 1, true]) {
+      expect(isProjectPatch(value)).toBe(false);
+    }
+  });
+
+  it('buildProjectUpdate 도 객체가 아니면 던지지 않고 null', () => {
+    expect(buildProjectUpdate(current, null as never)).toBeNull();
+    expect(buildProjectUpdate(current, undefined as never)).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { Editor } from '@tiptap/react';
+import { Trans } from '@lingui/react/macro';
 import DraftEditor from '@/components/studio/draft-editor';
 import EntryCommitSummary from '@/components/studio/entry-commit-summary';
 import QuotaExhaustedBanner from '@/components/studio/quota-exhausted-banner';
@@ -36,6 +37,8 @@ interface StudioWorkspaceProps {
   newDraftKind?: DraftKind;
   // 사용자 등급에서 고를 수 있는 모델 (모델 선택 화면에서 사용)
   allowedModels: GenerationModel[];
+  // 회차 작성 화면에서 프리셋이 비었거나 짧으면 품질 안내를 보임 (막지는 않음)
+  recommendPreset?: boolean;
 }
 
 /**
@@ -50,6 +53,7 @@ const StudioWorkspace = ({
   draft,
   newDraftKind = 'post',
   allowedModels,
+  recommendPreset = false,
 }: StudioWorkspaceProps) => {
   const { repository, autoDraft, preselectEntryCommits } = useStudio();
   const router = useLocalizedRouter();
@@ -231,6 +235,17 @@ const StudioWorkspace = ({
             onJobStarted={generation.start}
             onJobDismiss={generation.dismiss}
           />
+          {recommendPreset && draftKind === 'comlog' && (
+            <p
+              role="status"
+              className="mt-2 text-[12px] leading-[1.6] break-keep text-ink-muted"
+            >
+              <Trans>
+                프리셋에 프로젝트 개요와 목적을 적어 두면 회차 품질이 좋아져요.
+                저장소 설정의 자동 초안 프리셋에서 적을 수 있습니다.
+              </Trans>
+            </p>
+          )}
         </div>
       </div>
     </div>
