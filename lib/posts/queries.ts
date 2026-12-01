@@ -4,6 +4,7 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
 import { db } from '@/lib/db';
 import { draft, post, user, type PostVisibility } from '@/lib/db/schema';
+import { regularPostCondition } from '@/lib/posts/kind';
 import { resolvePostAuthor, type PostAuthor } from '@/lib/posts/author-display';
 import type { Locale } from '@/lib/i18n/config';
 import {
@@ -57,7 +58,7 @@ export const getPublishedPost = cache(
       })
       .from(post)
       .innerJoin(user, eq(post.userId, user.id))
-      .where(eq(post.id, id))
+      .where(and(eq(post.id, id), regularPostCondition()))
       .limit(1);
 
     if (!row) return null;
@@ -120,6 +121,7 @@ export const getPostListPage = async (
   filters: PostListFilters,
 ): Promise<PostListPage> => {
   const where = and(
+    regularPostCondition(),
     eq(post.visibility, 'public'),
     // 임시 조치된 글은 목록에서 뺌
     isNull(post.bannedAt),
@@ -165,7 +167,13 @@ export const listPublicPostPaths = async (): Promise<
       })
       .from(post)
       // 임시 조치된 글은 사이트맵에서 뺌
-      .where(and(eq(post.visibility, 'public'), isNull(post.bannedAt)))
+      .where(
+        and(
+          regularPostCondition(),
+          eq(post.visibility, 'public'),
+          isNull(post.bannedAt),
+        ),
+      )
       .orderBy(desc(post.publishedAt), desc(post.id))
   );
 };

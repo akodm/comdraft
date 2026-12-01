@@ -15,6 +15,7 @@ import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { user } from '@/lib/db/schema/auth';
 import { draftPrompt } from '@/lib/db/schema/draft';
 import { post } from '@/lib/db/schema/post';
+import { regularPostCondition } from '@/lib/posts/kind';
 import { quotaPlan } from '@/lib/db/schema/quota';
 import type { GenerationModel } from '@/lib/generation/contract';
 import { toQuotaPlan } from '@/lib/generation/quota';
@@ -120,10 +121,13 @@ export const getDashboardStats = async (now: Date): Promise<DashboardStats> => {
         banned: count(post.bannedAt),
         newThisWeek: countSince(post.publishedAt, start),
       })
-      .from(post),
+      .from(post)
+      // 게시글 통계는 일반 게시글만 (comlog 회차 제외)
+      .where(regularPostCondition()),
     db
       .select({ visibility: post.visibility, count: count() })
       .from(post)
+      .where(regularPostCondition())
       .groupBy(post.visibility)
       .orderBy(post.visibility),
     db

@@ -55,6 +55,9 @@ export interface StudioDraftSummary {
   id: string;
   title: string;
   status: DraftStatus;
+  // 초안 종류 (일반 글 / comlog 회차)와 짝 초안(함께 만든 다른 종류)
+  kind: DraftKind;
+  pairedDraftId: string | null;
   // 게시한 초안의 공개 범위 (post 조인 결과, 게시 전에는 null)
   visibility: PostVisibility | null;
   // 답변 대기(awaiting_input)인 초안 작성 작업이 있는지 (목록 표시용)
@@ -186,6 +189,8 @@ export const listStudioDrafts = async (
       id: draft.id,
       title: draft.title,
       status: draft.status,
+      kind: draft.kind,
+      pairedDraftId: draft.pairedDraftId,
       visibility: post.visibility,
       isAwaitingInput: sql<boolean>`exists (
         select 1 from ${draftPrompt}
@@ -278,6 +283,8 @@ export const getStudioDraft = async (
       id: draft.id,
       title: draft.title,
       status: draft.status,
+      kind: draft.kind,
+      pairedDraftId: draft.pairedDraftId,
       visibility: post.visibility,
       postId: post.id,
       postSlug: post.slug,

@@ -2,6 +2,7 @@ import 'server-only';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { post, postView } from '@/lib/db/schema';
+import { regularPostCondition } from '@/lib/posts/kind';
 import { POST_VIEW_WINDOW_DAYS } from '@/lib/posts/post-view';
 
 /** 조회 수를 셀 때 필요한 게시글 정보 (게시된 글이 없으면 null) */
@@ -11,8 +12,10 @@ export const getPostAuthorId = async (
   const [row] = await db
     .select({ userId: post.userId })
     .from(post)
-    // 임시 조치된 글은 조회를 세지 않음
-    .where(and(eq(post.id, postId), isNull(post.bannedAt)))
+    // 임시 조치된 글과 comlog 회차는 조회를 세지 않음
+    .where(
+      and(eq(post.id, postId), isNull(post.bannedAt), regularPostCondition()),
+    )
     .limit(1);
 
   return row?.userId ?? null;

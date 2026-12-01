@@ -15,6 +15,7 @@ import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { user } from '@/lib/db/schema/auth';
 import { post, postView, POST_VISIBILITIES } from '@/lib/db/schema/post';
 import type { PostVisibility } from '@/lib/db/schema/post';
+import { adminKindCondition, type AdminPostKindFilter } from '@/lib/posts/kind';
 import { LOCALES } from '@/lib/i18n/config';
 import type { Locale } from '@/lib/i18n/config';
 
@@ -26,6 +27,8 @@ const DETAIL_ACTION_LIMIT = 20;
 
 export interface PostListFilters {
   q: string;
+  // 게시글 종류 (생략하면 일반 게시글만, 회차가 게시글 목록에 섞이지 않게)
+  kind?: AdminPostKindFilter;
   visibility: PostVisibility | null;
   locale: Locale | null;
   page: number;
@@ -59,6 +62,7 @@ export interface PostListRow {
  */
 export const listPosts = async ({
   q,
+  kind = 'post',
   visibility,
   locale,
   page,
@@ -69,6 +73,7 @@ export const listPosts = async ({
   const term = q.trim();
   const pattern = `%${escapeLike(term)}%`;
   const where = and(
+    adminKindCondition(kind),
     term
       ? or(
           ilike(post.title, pattern),

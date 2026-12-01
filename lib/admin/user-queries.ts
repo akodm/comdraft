@@ -8,6 +8,7 @@ import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { session, user } from '@/lib/db/schema/auth';
 import { draftPrompt } from '@/lib/db/schema/draft';
 import { post } from '@/lib/db/schema/post';
+import { regularPostCondition } from '@/lib/posts/kind';
 import { quotaPlan } from '@/lib/db/schema/quota';
 import { getUserQuota } from '@/lib/generation/quota-queries';
 import type { QuotaSummary } from '@/lib/generation/quota';
@@ -146,7 +147,10 @@ export const getUserDetail = async (
         .select({ role: quotaPlan.role })
         .from(quotaPlan)
         .orderBy(quotaPlan.role),
-      db.select({ total: count() }).from(post).where(eq(post.userId, userId)),
+      db
+        .select({ total: count() })
+        .from(post)
+        .where(and(eq(post.userId, userId), regularPostCondition())),
       db
         .select({ total: count() })
         .from(session)

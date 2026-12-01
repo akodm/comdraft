@@ -69,3 +69,15 @@ describe('parseModerationRequest', () => {
     }
   });
 });
+
+describe('parseModerationRequest comlog 회차 주소', () => {
+  it('/comlog/[프로젝트]/[회차] 주소의 마지막 조각에서 게시글 id 를 찾는다', () => {
+    expect(
+      parseModerationRequest({
+        target: 'https://comdraft.dev/ko/comlog/abc-my-app/login-aB3dE5gH7j',
+        action: 'ban',
+        reason: 'x',
+      }),
+    ).toEqual({ postId: 'aB3dE5gH7j', action: 'ban', reason: 'x' });
+  });
+});
