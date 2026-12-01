@@ -142,7 +142,9 @@ export async function POST(request: NextRequest) {
               reportError(recordError, 'auto-draft.record-failure', context);
             },
           );
+        } finally {
           // 응답 뒤 실행이라 함수가 멈추기 전에 전송을 마침
+          // (실행기가 삼키고 보고한 오류도 있음: 밀린 커밋 기록 실패, 실행기 시작 실패 등)
           await flushReports();
         }
       });

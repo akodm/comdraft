@@ -8,6 +8,7 @@ vi.mock('@/lib/auto-draft/store', () => ({}));
 vi.mock('@/lib/generation/draft-job', () => ({}));
 vi.mock('@/lib/generation/jobs', () => ({}));
 vi.mock('@/lib/generation/get-runner', () => ({}));
+vi.mock('@/lib/observability/report-error', () => ({ reportError: vi.fn() }));
 
 import type { BranchCommit } from '@/lib/auto-draft/batch';
 import {
@@ -19,6 +20,7 @@ import type { PushTarget } from '@/lib/auto-draft/store';
 import type { TriggerOptions } from '@/lib/auto-draft/trigger';
 import type { TriggerPush } from '@/lib/auto-draft/webhook';
 import type { DraftJobRequest } from '@/lib/generation/draft-job';
+import { reportError } from '@/lib/observability/report-error';
 import { DEFAULT_PROMPT_OPTIONS } from '@/lib/studio/options';
 
 // 경계 = 첫 커밋 c1 의 첫 부모
@@ -800,6 +802,53 @@ describe('runAutoDraft', () => {
       );
     });
 
+    it('저장된 기본 옵션이 worklog 여도 일반 글 작업은 기본 글 종류로 (회차만 worklog)', async () => {
+      const deps = makeDeps();
+      const saved = {
+        ...DEFAULT_PROMPT_OPTIONS,
+        model: 'haiku' as const,
+        postType: 'worklog' as const,
+      };
+      await runAutoDraft(
+        target({ options: saved }, true),
+        push('c3', both),
+        deps,
+      );
+      const requests = vi.mocked(deps.createDraftJobs).mock.calls[0][2];
+      expect(requests.map((r) => [r.draftKind, r.options.postType])).toEqual([
+        ['post', DEFAULT_PROMPT_OPTIONS.postType],
+        ['comlog', 'worklog'],
+      ]);
+    });
+
+    it('comlog 끔 + 저장된 worklog → 일반 글 작업이 worklog 로 돌지 않음', async () => {
+      const deps = makeDeps();
+      await runAutoDraft(
+        target({
+          options: {
+            ...DEFAULT_PROMPT_OPTIONS,
+            model: 'haiku',
+            postType: 'worklog',
+          },
+        }),
+        push('c3'),
+        deps,
+      );
+      expect(deps.createDraftJobs).toHaveBeenCalledWith(
+        'u1',
+        'r1',
+        [
+          expect.objectContaining({
+            draftKind: 'post',
+            options: expect.objectContaining({
+              postType: DEFAULT_PROMPT_OPTIONS.postType,
+            }),
+          }),
+        ],
+        'en',
+      );
+    });
+
     it('20개에서 잘린 회차 작업은 경계를 선점하지 않았으므로 boundaryClaimed false', async () => {
       const commits = Array.from({ length: 25 }, (_, i) => commit(i + 1));
       const deps = makeDeps({
@@ -1039,31 +1088,111 @@ describe('runAutoDraft', () => {
       expect(boundaryAt).toBeLessThan(failureAt);
     });
 
-    it('범위 계산(compare)이 던지면 실패 행이 없어 재전송이 밀린 커밋을 다시 기록', async () => {
+    it('범위 계산(compare)이 한 번 던지면 다시 시도해 밀린 커밋을 기록', async () => {
       const commits = [commit(1), commit(2), commit(3, '[comdraft]')];
       const compare = vi
         .fn<RunDeps['compare']>()
         .mockRejectedValueOnce(new Error('github'))
         .mockResolvedValue({ status: 'ok', commits });
       const deps = makeDeps({ gate: quotaGate(), compare });
+      vi.mocked(reportError).mockClear();
 
-      await expect(
-        runAutoDraft(target({}, true), push('c3'), deps),
-      ).rejects.toThrow('github');
-      expect(deps.recordFailure).not.toHaveBeenCalled();
-      expect(deps.recordBacklog).not.toHaveBeenCalled();
-      expect(deps.moveBoundary).not.toHaveBeenCalled();
-
-      // 웹훅이 internal 행을 남긴 뒤 재전송 → 실패 행은 duplicate 여도 밀린 커밋은 기록
-      vi.mocked(deps.recordFailure).mockResolvedValue('duplicate');
       const out = await runAutoDraft(target({}, true), push('c3'), deps);
-      expect(out).toEqual({ status: 'duplicate' });
+      expect(out).toEqual({ status: 'skipped', errorCode: 'quota_exceeded' });
+      expect(compare).toHaveBeenCalledTimes(2);
       expect(deps.recordBacklog).toHaveBeenCalledWith('u1', 'r1', [
         'c1',
         'c2',
         'c3',
       ]);
       expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c3');
+      expect(reportError).not.toHaveBeenCalled();
+    });
+
+    it('밀린 커밋 기록(recordBacklog)이 한 번 던져도 다시 시도', async () => {
+      const recordBacklog = vi
+        .fn<RunDeps['recordBacklog']>()
+        .mockRejectedValueOnce(new Error('db'))
+        .mockResolvedValue(undefined);
+      const deps = makeDeps({ gate: quotaGate(), recordBacklog });
+
+      await runAutoDraft(target({}, true), push('c3'), deps);
+      expect(recordBacklog).toHaveBeenCalledTimes(2);
+      expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c3');
+    });
+
+    it('다시 시도해도 실패하면 backlog-failed 로 보고하고 실제 사유로 실패 행을 남김 (커밋 메시지 없음)', async () => {
+      const compare = vi
+        .fn<RunDeps['compare']>()
+        .mockRejectedValue(new Error('github'));
+      const deps = makeDeps({ gate: quotaGate(), compare });
+      vi.mocked(reportError).mockClear();
+
+      const out = await runAutoDraft(
+        target({}, true),
+        push('c3', {}, 'c5'),
+        deps,
+      );
+      expect(out).toEqual({ status: 'skipped', errorCode: 'quota_exceeded' });
+      expect(compare).toHaveBeenCalledTimes(2);
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(reportError).toHaveBeenCalledWith(
+        expect.any(Error),
+        'auto-draft.backlog-failed',
+        { repositoryId: 'r1', boundary: OLD, headSha: 'c5' },
+      );
+      expect(deps.recordBacklog).not.toHaveBeenCalled();
+      expect(deps.moveBoundary).not.toHaveBeenCalled();
+      expect(deps.recordFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          draftKind: 'comlog',
+          errorCode: 'quota_exceeded',
+        }),
+      );
+    });
+
+    it.each([
+      ['behind', 'c5', 'c3'],
+      ['identical', 'c3', 'c3'],
+    ])(
+      '막힌 회차 트리거의 푸시가 경계보다 앞서지 않으면(%s) 경계를 되돌리지 않고 backlog 없음',
+      async (_, boundary, head) => {
+        const deps = makeDeps({
+          gate: quotaGate(),
+          // GitHub compare 는 identical·behind 를 커밋 없는 ok 로 돌려줌
+          compare: vi.fn(async () => ({ status: 'ok' as const, commits: [] })),
+        });
+        const out = await runAutoDraft(
+          target({ boundarySha: boundary }, true),
+          push(head),
+          deps,
+        );
+        expect(out).toEqual({
+          status: 'skipped',
+          errorCode: 'quota_exceeded',
+        });
+        expect(deps.compare).toHaveBeenCalledWith(
+          expect.anything(),
+          boundary,
+          head,
+        );
+        expect(deps.recordBacklog).not.toHaveBeenCalled();
+        expect(deps.moveBoundary).not.toHaveBeenCalled();
+      },
+    );
+
+    it('범위 커밋이 모두 건너뛸 커밋이어도 푸시가 앞서 있으면 경계는 푸시 끝으로', async () => {
+      const deps = makeDeps({
+        gate: quotaGate(),
+        compare: vi.fn(async () => ({
+          status: 'ok' as const,
+          commits: [commit(1, '[comdraft]')],
+        })),
+        listExcludedShas: vi.fn(async () => new Map([['c1', 'user' as const]])),
+      });
+      await runAutoDraft(target({}, true), push('c1'), deps);
+      expect(deps.recordBacklog).not.toHaveBeenCalled();
+      expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c1');
     });
 
     it('post log 중 회차 실행기 시작 실패 → 경계 유지, 회차 작업 runner_unavailable', async () => {

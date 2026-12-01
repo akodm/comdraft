@@ -33,7 +33,7 @@ import { failJob, isTriggerDuplicateConflict } from '@/lib/generation/jobs';
 import { isModelAllowed } from '@/lib/generation/models';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n/config';
 import {
-  applyDraftKindOptions,
+  fitOptionsToKind,
   type DraftKind,
   type PromptOptions,
 } from '@/lib/studio/options';
@@ -211,7 +211,7 @@ interface PlannedKind {
 
 /**
  * 종류별 옵션
- * - 일반 글: 저장소 기본 옵션 위에 트리거 단어(톤·글 종류·길이)
+ * - 일반 글: 저장소 기본 옵션 위에 트리거 단어(톤·글 종류·길이), worklog 는 고를 수 없어 기본 글 종류로
  * - 회차: 저장소 기본 옵션에 고정 옵션(worklog·short), 트리거 단어는 쓰지 않음
  */
 const planKinds = (target: PushTarget, push: TriggerPush): PlannedKind[] => {
@@ -222,11 +222,13 @@ const planKinds = (target: PushTarget, push: TriggerPush): PlannedKind[] => {
     push.trigger.options.targets,
   ).map((kind) => ({
     kind,
-    options:
+    // 일반 글에 저장된 worklog(회차 전용)는 기본 글 종류로 맞춤 → [comdraft] post 가 회차 형식으로 쓰이지 않게
+    options: fitOptionsToKind(
+      kind,
       kind === 'comlog'
-        ? // comlog 는 항상 옵션을 돌려줌 (null 은 일반 글의 worklog 뿐)
-          (applyDraftKindOptions('comlog', base) ?? base)
+        ? base
         : mergeTriggerOptions(base, push.trigger.options),
+    ),
   }));
 };
 
@@ -295,15 +297,15 @@ export async function runAutoDraft(
   /**
    * 시작 전 실패: (밀린 커밋 기록 →) 종류마다 행을 남기고 결과로 변환
    * - backlogFrom: 막힌 시점의 경계 (회차가 할당량 등으로 막혔으면 여기서부터 밀린 커밋으로 남김)
-   * - 밀린 커밋을 실패 행보다 먼저 기록: 중간에 던지면 실패 행이 없어 재전송이 다시 기록할 수 있음
-   *   (제외 목록 INSERT 와 경계 CAS 는 여러 번 해도 결과가 같음)
+   * - 밀린 커밋을 실패 행보다 먼저 기록 (제외 목록 INSERT 와 경계 CAS 는 여러 번 해도 결과가 같음)
+   * - 밀린 커밋 기록이 끝내 실패해도 실제 사유로 실패 행은 남김 (보고는 recordRangeBacklogWithRetry 가 함)
    */
   const skip = async (
     errorCode: GenerationErrorCode,
     backlogFrom: string | null = null,
   ): Promise<RunOutcome> => {
     if (backlogFrom !== null && willBacklog(errorCode)) {
-      await recordRangeBacklog(target, push, deps, backlogFrom, scope);
+      await recordRangeBacklogWithRetry(target, push, deps, backlogFrom, scope);
     }
 
     const recorded = await recordFailures(
@@ -366,6 +368,7 @@ export async function runAutoDraft(
 /**
  * 막힌 회차 트리거의 범위 커밋(경계 다음 ~ 푸시 끝, 20개 제한 없음)을 밀린 커밋으로 남기고 경계를 푸시 끝으로
  * - 범위를 계산하지 못하면(anchor_missing) 실패 행만 남긴 채 그대로 둠
+ * - 푸시 끝이 경계보다 앞서지 않으면(identical·behind) 아무것도 하지 않음
  * - 경계는 막힌 시점 값일 때만 옮김 (그 사이 다른 트리거가 옮겼으면 그쪽을 따름)
  */
 async function recordRangeBacklog(
@@ -390,11 +393,51 @@ async function recordRangeBacklog(
     deps,
   );
   if (plan.status !== 'ok') return;
+  // 푸시 끝이 경계보다 앞서지 않음(identical·behind: 늦게 온 웹훅·수동 재전송) → 경계를 옛 커밋으로 되돌리지 않음
+  if (!isAheadRange(plan)) return;
 
   if (plan.batchShas.length > 0) {
     await deps.recordBacklog(userId, repositoryId, plan.batchShas);
   }
   await deps.moveBoundary(userId, repositoryId, boundary, push.headSha);
+}
+
+/**
+ * 범위에 커밋이 하나라도 있는지 (푸시 끝이 경계보다 앞섬)
+ * - 개수 제한 없이 계산한 묶음은 범위 커밋이 모두 묶음이나 건너뜀에 들어가므로 둘 다 비면 범위가 빈 것
+ *   (compare 가 identical·behind 를 커밋 없는 ok 로 돌려줌)
+ */
+const isAheadRange = (plan: {
+  batchShas: string[];
+  skipped: Map<string, unknown>;
+}) => plan.batchShas.length > 0 || plan.skipped.size > 0;
+
+/**
+ * 밀린 커밋 기록을 한 번 다시 시도 (GitHub compare 일시 오류 등)
+ * - 웹훅은 이미 202 로 답해 GitHub 가 다시 보내지 않으므로, 여기서 포기하면 그 커밋이 다음 트리거 묶음에 섞임 (§2 실패 조건)
+ *   → 다시 실패하면 전용 태그로 보고해 알아챌 수 있게 하고, 실패 행은 실제 사유로 남김
+ * - 보고에는 식별자와 SHA 만 (커밋 메시지는 넣지 않음)
+ */
+async function recordRangeBacklogWithRetry(
+  target: PushTarget,
+  push: TriggerPush,
+  deps: RunDeps,
+  boundary: string,
+  scope: ConsumedScope,
+): Promise<void> {
+  try {
+    await recordRangeBacklog(target, push, deps, boundary, scope);
+  } catch {
+    try {
+      await recordRangeBacklog(target, push, deps, boundary, scope);
+    } catch (error) {
+      reportError(error, 'auto-draft.backlog-failed', {
+        repositoryId: target.repositoryId,
+        boundary,
+        headSha: push.headSha,
+      });
+    }
+  }
 }
 
 // 다른 트리거와 겹쳤을 때 묶음을 다시 계산하는 최대 횟수

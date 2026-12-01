@@ -8,6 +8,7 @@ import {
   DEFAULT_PROMPT_OPTIONS,
   fitOptionsToKind,
   parsePromptOptions,
+  parseSelectablePromptOptions,
 } from '@/lib/studio/options';
 
 const base = {
@@ -109,5 +110,24 @@ describe('fitOptionsToKind (화면에서 고를 옵션)', () => {
     const options = { ...DEFAULT_PROMPT_OPTIONS, postType: 'lecture' as const };
 
     expect(fitOptionsToKind('post', options)).toBe(options);
+  });
+});
+
+describe('parseSelectablePromptOptions (저장소 기본 옵션 저장)', () => {
+  it('고를 수 있는 글 종류면 검증한 옵션을 돌려준다', () => {
+    expect(parseSelectablePromptOptions(base)).toEqual(
+      parsePromptOptions(base),
+    );
+  });
+
+  it('worklog 처럼 고를 수 없는 글 종류는 거부 (일반 글 트리거가 worklog 로 돌지 않게)', () => {
+    expect(
+      parseSelectablePromptOptions({ ...base, postType: 'worklog' }),
+    ).toBeNull();
+  });
+
+  it('형식이 틀리면 null', () => {
+    expect(parseSelectablePromptOptions(null)).toBeNull();
+    expect(parseSelectablePromptOptions({ ...base, tone: 'x' })).toBeNull();
   });
 });

@@ -25,7 +25,8 @@ import { MAX_GENERATION_PROMPT_LENGTH } from '@/lib/generation/limits';
 import { getAllowedModels, isModelAllowed } from '@/lib/generation/models';
 import {
   DEFAULT_PROMPT_OPTIONS,
-  parsePromptOptions,
+  fitOptionsToKind,
+  parseSelectablePromptOptions,
   type DraftKind,
   type PromptOptions,
 } from '@/lib/studio/options';
@@ -68,7 +69,8 @@ export async function getAutoDraftSettings(
     status: 'ok',
     enabled: setting?.enabled ?? false,
     prompt: setting?.prompt ?? '',
-    options: setting?.options ?? INITIAL_OPTIONS,
+    // 저장된 worklog(회차 전용)는 고를 수 있는 값으로 보여 줌 (그대로 두면 저장이 invalid 로 거부됨)
+    options: fitOptionsToKind('post', setting?.options ?? INITIAL_OPTIONS),
     allowedModels: getAllowedModels(user.role),
   };
 }
@@ -80,7 +82,7 @@ export type SaveAutoDraftSettingsResult =
 /**
  * 저장소 설정: 자동 초안 요청 문구와 기본 옵션 저장
  * - 문구는 비어 있어도 저장 (비어 있으면 실행이 no_preset 으로 기록됨), 앞뒤 공백을 지운 뒤 4,000자 이하
- * - 등급이 쓸 수 없는 모델이면 model_locked
+ * - 등급이 쓸 수 없는 모델이면 model_locked, 고를 수 없는 글 종류(worklog)면 invalid
  */
 export async function saveAutoDraftSettings(
   repositoryId: string,
@@ -94,7 +96,8 @@ export async function saveAutoDraftSettings(
   }
 
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : null;
-  const options = parsePromptOptions(input?.options);
+  // 기본 옵션은 일반 글 트리거에 쓰이므로 worklog(회차 전용) 같은 고를 수 없는 글 종류는 거부
+  const options = parseSelectablePromptOptions(input?.options);
 
   if (
     prompt === null ||

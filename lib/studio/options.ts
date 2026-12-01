@@ -144,6 +144,20 @@ export const parsePromptOptions = (value: unknown): PromptOptions | null => {
 };
 
 /**
+ * 저장소 기본 옵션(자동 초안 설정) 저장용 검증
+ * - 기본 옵션은 일반 글 트리거에 쓰이므로 화면에서 고를 수 있는 글 종류만 받음 (worklog 는 회차 전용)
+ */
+export const parseSelectablePromptOptions = (
+  value: unknown,
+): PromptOptions | null => {
+  const options = parsePromptOptions(value);
+
+  return options && isOneOf(SELECTABLE_POST_TYPES, options.postType)
+    ? options
+    : null;
+};
+
+/**
  * 초안 종류에 맞게 옵션을 확정
  * - comlog 회차는 글 종류 worklog·길이 short 로 고정 (사용자 옵션 무시)
  * - 일반 글에 worklog 가 들어오면 맞지 않는 조합이라 null
