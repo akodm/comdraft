@@ -270,6 +270,9 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
       excluded: new Map(
         autoDraftState.excluded.map(({ sha, reason }) => [sha, reason]),
       ),
+      backlogShas: new Set(autoDraftState.backlog),
+      comlogUsedShas: new Set(autoDraftState.backlogUsed),
+      appliedShas: new Set(autoDraftState.appliedShas),
     };
   }, [autoDraftState]);
   const { run: runAutoDraftAction, isPending: isAutoDraftPending } = autoDraft;

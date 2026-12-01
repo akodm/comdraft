@@ -15,6 +15,9 @@ const state = {
   batchShas: ['a', 'b'],
   skipped: new Map<string, SkipReason>(),
   excluded: new Map<string, 'user' | 'force_push'>(),
+  backlogShas: new Set<string>(),
+  comlogUsedShas: new Set<string>(),
+  appliedShas: new Set<string>(),
 };
 
 describe('getCommitMarkers', () => {
@@ -154,5 +157,41 @@ describe('getCommitMenu', () => {
         skipped: new Map<string, SkipReason>([['a', 'consumed']]),
       }),
     ).toEqual({ exclude: null });
+  });
+});
+
+describe('backlog·applied 표시', () => {
+  const extra = {
+    ...state,
+    backlogShas: new Set(['k']),
+    appliedShas: new Set(['p1']),
+    comlogUsedShas: new Set<string>(),
+  };
+
+  it('밀린 커밋에 backlog 표시', () => {
+    expect(getCommitMarkers({ ...base, sha: 'k' }, extra)).toEqual([
+      { kind: 'backlog' },
+    ]);
+  });
+
+  it('밀렸어도 회차에 쓴 커밋은 backlog 표시가 없다', () => {
+    expect(
+      getCommitMarkers(
+        { ...base, sha: 'k' },
+        { ...extra, comlogUsedShas: new Set(['k']) },
+      ),
+    ).toEqual([]);
+  });
+
+  it('보고 있는 초안에 반영한 커밋에 applied 표시', () => {
+    expect(getCommitMarkers({ ...base, sha: 'p1' }, extra)).toEqual([
+      { kind: 'applied' },
+    ]);
+  });
+
+  it('머지 커밋에는 applied 를 붙이지 않는다', () => {
+    expect(
+      getCommitMarkers({ sha: 'p1', parentShas: ['x', 'y'] }, extra),
+    ).toEqual([{ kind: 'not_collected' }]);
   });
 });

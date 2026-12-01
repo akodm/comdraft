@@ -12,6 +12,9 @@ const MARKER_ICONS: Record<CommitMarker['kind'], string> = {
   excluded: '/images/studio/circle-slash.svg',
   consumed: '/images/studio/circle-check.svg',
   not_collected: '/images/studio/git-merge.svg',
+  // 밀림·반영됨 전용 아이콘과 문구는 스튜디오 UI 작업에서 정함 (지금은 기존 아이콘을 재사용)
+  backlog: '/images/studio/circle-slash.svg',
+  applied: '/images/studio/circle-check.svg',
 };
 
 interface CommitMarkersProps {
@@ -43,6 +46,10 @@ const CommitMarkers = ({ markers }: CommitMarkersProps) => {
         return t`이미 자동 초안에 사용한 커밋입니다`;
       case 'not_collected':
         return t`머지 커밋은 내용이 없어 자동 대상에 들어가지 않습니다`;
+      case 'backlog':
+        return t`할당량 때문에 기록하지 못한 커밋입니다`;
+      case 'applied':
+        return t`이 초안에 반영한 커밋입니다`;
     }
   };
 

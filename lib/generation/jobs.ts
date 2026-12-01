@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
+import { syncFailedComlogBacklog } from '@/lib/comlog/backlog';
 import { db, type Database } from '@/lib/db';
 import { draft, draftPrompt } from '@/lib/db/schema';
 import { fillResultToParagraphs } from '@/lib/generation/blank-fill';
@@ -554,6 +555,9 @@ export const applyPendingDraftJobs = async (
   for (const { id } of pending) {
     await applyCompletedJob(id);
   }
+
+  // Lambda 가 직접 failed 로 남긴 회차 작업의 커밋도 다음 조회 때 밀린 커밋으로 반영
+  await syncFailedComlogBacklog(userId, repositoryId);
 };
 
 // 초안을 바꿀 수 없는 상태인지 (정리 후 진행 중인 초안 작성 작업이 남아 있으면 잠금, 빈칸 채우기는 잠그지 않음)

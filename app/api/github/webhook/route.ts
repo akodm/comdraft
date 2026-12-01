@@ -10,6 +10,7 @@ import {
   planPushEvent,
   verifyWebhookSignature,
 } from '@/lib/auto-draft/webhook';
+import { syncFailedComlogBacklog } from '@/lib/comlog/backlog';
 import { refreshRepositoryPrivacy } from '@/lib/comlog/store';
 import { getGithubWebhookSecret } from '@/lib/github/env';
 import { flushReports, reportError } from '@/lib/observability/report-error';
@@ -92,6 +93,15 @@ export async function POST(request: NextRequest) {
   let scheduled = 0;
 
   for (const target of targets) {
+    // 이전에 실패한 회차 작업의 커밋을 먼저 밀린 커밋으로 반영 (실패해도 이번 푸시 처리는 이어감)
+    try {
+      await syncFailedComlogBacklog(target.userId, target.repositoryId);
+    } catch (error) {
+      reportError(error, 'github-webhook.sync-backlog', {
+        repositoryId: target.repositoryId,
+      });
+    }
+
     const plan = planPushEvent(event, {
       branch,
       githubAccountId: target.githubAccountId,

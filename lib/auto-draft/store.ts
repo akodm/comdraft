@@ -3,6 +3,7 @@ import {
   and,
   arrayOverlaps,
   eq,
+  desc,
   inArray,
   isNull,
   or,
@@ -339,6 +340,28 @@ export async function findConsumedShas(
   return new Set(
     rows.flatMap((row) => row.commitShas).filter((sha) => wanted.has(sha)),
   );
+}
+
+// 초안의 최근 완료된 초안 작성 작업이 쓴 커밋 (커밋 줄의 "이 초안에 반영됨" 표시용, 없으면 빈 배열)
+export async function getAppliedShas(
+  userId: string,
+  draftId: string,
+): Promise<string[]> {
+  const [row] = await db
+    .select({ commitShas: draftPrompt.commitShas })
+    .from(draftPrompt)
+    .where(
+      and(
+        eq(draftPrompt.userId, userId),
+        eq(draftPrompt.draftId, draftId),
+        eq(draftPrompt.kind, 'draft'),
+        eq(draftPrompt.status, 'completed'),
+      ),
+    )
+    .orderBy(desc(draftPrompt.createdAt))
+    .limit(1);
+
+  return row?.commitShas ?? [];
 }
 
 // 커밋을 자동 초안 대상에서 제외 (이미 제외된 SHA 는 무시)

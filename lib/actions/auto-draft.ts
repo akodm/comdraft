@@ -2,11 +2,14 @@
 
 import { requireSession } from '@/lib/auth/session';
 import type { SkipReason } from '@/lib/auto-draft/batch';
+import { countOpenBacklog } from '@/lib/comlog/backlog';
 import { computeAutoDraftBatch } from '@/lib/auto-draft/batch-server';
 import { getBranchHead, getCommitParents } from '@/lib/auto-draft/github';
 import {
   excludeCommits,
+  findConsumedShas,
   getAutoDraftRepo,
+  getAppliedShas,
   getAutoDraftSetting,
   listExcludedShas,
   restoreCommit,
@@ -142,7 +145,7 @@ export interface AutoDraftSkipped {
 
 export type AutoDraftStateResult =
   | { status: 'off' | 'not_found' | 'error' }
-  | {
+  | ({
       status: 'ok';
       // 묶음의 첫 커밋 (대상이 없으면 null)
       anchorSha: string | null;
@@ -150,11 +153,49 @@ export type AutoDraftStateResult =
       // 범위 안에서 건너뛴 커밋 (수집 안 됨·이미 사용됨 표시용)
       skipped: AutoDraftSkipped[];
       excluded: AutoDraftExcluded[];
-    }
-  | { status: 'anchor_missing'; excluded: AutoDraftExcluded[] };
+    } & AutoDraftBacklogState)
+  | ({
+      status: 'anchor_missing';
+      excluded: AutoDraftExcluded[];
+    } & AutoDraftBacklogState);
 
+// 밀린 커밋과 보고 있는 초안에 반영한 커밋 (커밋 줄 표시·회차 사이드바 상단 표시용)
+export interface AutoDraftBacklogState {
+  // 밀린 커밋 전체 (회차에 쓴 것 포함)
+  backlog: string[];
+  // 밀린 커밋 중 회차 작업(실패 제외)에 쓴 것
+  backlogUsed: string[];
+  // 아직 회차에 쓰이지 않은 밀린 커밋 수
+  openBacklogCount: number;
+  // 보고 있는 초안의 최근 완료 작업이 쓴 커밋
+  appliedShas: string[];
+}
+
+// 제외 목록에서 밀린 커밋(backlog)은 따로 뺌 (표시가 다르고 제외 취소 대상이 아님)
 const toExcludedList = (excluded: Map<string, ExcludedCommitReason>) =>
-  Array.from(excluded, ([sha, reason]) => ({ sha, reason }));
+  Array.from(excluded, ([sha, reason]) => ({ sha, reason })).filter(
+    ({ reason }) => reason !== 'backlog',
+  );
+
+const toBacklogState = async (
+  userId: string,
+  repositoryId: string,
+  excluded: Map<string, ExcludedCommitReason>,
+  draftId: string | undefined,
+): Promise<AutoDraftBacklogState> => {
+  const backlog = Array.from(excluded)
+    .filter(([, reason]) => reason === 'backlog')
+    .map(([sha]) => sha);
+  const used = await findConsumedShas(userId, repositoryId, backlog, 'comlog');
+  const appliedShas = draftId ? await getAppliedShas(userId, draftId) : [];
+
+  return {
+    backlog,
+    backlogUsed: Array.from(used),
+    openBacklogCount: countOpenBacklog(backlog, used),
+    appliedShas,
+  };
+};
 
 /**
  * 스튜디오 커밋 목록 표시용: 경계 다음 커밋부터 브랜치 끝까지 자동 대상 묶음을 계산 (실행기와 같은 계산)
@@ -163,6 +204,8 @@ const toExcludedList = (excluded: Map<string, ExcludedCommitReason>) =>
  */
 export async function loadAutoDraftState(
   repositoryId: string,
+  // 보고 있는 초안 (있으면 그 초안의 최근 완료 작업 커밋에 applied 표시)
+  draftId?: string,
 ): Promise<AutoDraftStateResult> {
   const { user } = await requireSession();
   const repo = await getAutoDraftRepo(user.id, repositoryId);
@@ -180,8 +223,19 @@ export async function loadAutoDraftState(
   try {
     const excluded = await listExcludedShas(user.id, repositoryId);
 
+    const backlogState = await toBacklogState(
+      user.id,
+      repositoryId,
+      excluded,
+      draftId,
+    );
+
     if (setting.boundarySha === null) {
-      return { status: 'anchor_missing', excluded: toExcludedList(excluded) };
+      return {
+        status: 'anchor_missing',
+        excluded: toExcludedList(excluded),
+        ...backlogState,
+      };
     }
 
     const head = await getBranchHead(repo);
@@ -196,7 +250,11 @@ export async function loadAutoDraftState(
       : ({ status: 'anchor_missing' } as const);
 
     if (plan.status !== 'ok') {
-      return { status: 'anchor_missing', excluded: toExcludedList(excluded) };
+      return {
+        status: 'anchor_missing',
+        excluded: toExcludedList(excluded),
+        ...backlogState,
+      };
     }
 
     return {
@@ -205,6 +263,7 @@ export async function loadAutoDraftState(
       batchShas: plan.batchShas,
       skipped: Array.from(plan.skipped, ([sha, reason]) => ({ sha, reason })),
       excluded: toExcludedList(excluded),
+      ...backlogState,
     };
   } catch (error) {
     reportError(error, 'auto-draft.load-state', { repositoryId });

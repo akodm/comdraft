@@ -17,6 +17,10 @@ builder.where = (condition: SQL) => {
 };
 builder.limit = async () => [];
 vi.mock('@/lib/db', () => ({ db: builder }));
+// 실패한 회차의 밀린 커밋 반영은 backlog.test.ts 에서 다룸
+vi.mock('@/lib/comlog/backlog', () => ({
+  syncFailedComlogBacklog: vi.fn(),
+}));
 
 const jobs = await import('@/lib/generation/jobs');
 const toSql = (condition: SQL) => new PgDialect().sqlToQuery(condition).sql;
