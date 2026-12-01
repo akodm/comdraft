@@ -365,6 +365,16 @@ export async function recordBacklog(
   await excludeCommits(userId, repositoryId, shas, 'backlog');
 }
 
+// 경계를 되돌린 작업의 "경계 선점" 표시를 지움 (실행기를 하나도 시작하지 못해 되돌린 경우)
+export async function clearBoundaryClaim(jobIds: string[]): Promise<void> {
+  if (jobIds.length === 0) return;
+
+  await db
+    .update(draftPrompt)
+    .set({ boundaryClaimed: false })
+    .where(inArray(draftPrompt.id, jobIds));
+}
+
 // 제외한 커밋을 다시 대상으로 되돌림
 export async function restoreCommit(
   userId: string,

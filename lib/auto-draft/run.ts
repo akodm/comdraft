@@ -3,6 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { computeAutoDraftBatch } from '@/lib/auto-draft/batch-server';
 import { compareBranch, findEmptyCommits } from '@/lib/auto-draft/github';
 import {
+  clearBoundaryClaim,
   findConsumedShas,
   getAutoDraftSetting,
   listExcludedShas,
@@ -111,6 +112,8 @@ export interface RunDeps {
   moveBoundary: typeof moveBoundary;
   // 범위 커밋을 밀린 커밋(제외 사유 backlog)으로 남김
   recordBacklog: typeof recordBacklog;
+  // 경계를 되돌린 작업의 "경계 선점" 표시를 지움 (실패한 회차를 밀린 커밋으로 오인하지 않게)
+  clearBoundaryClaim: typeof clearBoundaryClaim;
   // 지금 경계 (설정 행이 없으면 null)
   getBoundary: (userId: string, repositoryId: string) => Promise<string | null>;
   getLocale: (userId: string) => Promise<Locale>;
@@ -180,6 +183,7 @@ export const defaultRunDeps: RunDeps = {
     moveBoundary(userId, repositoryId, from, to),
   recordBacklog: (userId, repositoryId, shas) =>
     recordBacklog(userId, repositoryId, shas),
+  clearBoundaryClaim: (jobIds) => clearBoundaryClaim(jobIds),
   getBoundary: async (userId, repositoryId) =>
     (await getAutoDraftSetting(userId, repositoryId))?.boundarySha ?? null,
   getLocale: getLatestLocale,
@@ -284,14 +288,24 @@ export async function runAutoDraft(
   const scope = consumedScopeFor(kinds);
   const locale = await deps.getLocale(userId);
 
+  // 이 사유로 막혔을 때 밀린 커밋으로 남기는지 (회차를 만들 트리거 + 할당량·속도 제한 계열)
+  const willBacklog = (errorCode: GenerationErrorCode) =>
+    kinds.includes('comlog') && isBacklogErrorCode(errorCode);
+
   /**
-   * 시작 전 실패: 종류마다 행을 남기고 결과로 변환
+   * 시작 전 실패: (밀린 커밋 기록 →) 종류마다 행을 남기고 결과로 변환
    * - backlogFrom: 막힌 시점의 경계 (회차가 할당량 등으로 막혔으면 여기서부터 밀린 커밋으로 남김)
+   * - 밀린 커밋을 실패 행보다 먼저 기록: 중간에 던지면 실패 행이 없어 재전송이 다시 기록할 수 있음
+   *   (제외 목록 INSERT 와 경계 CAS 는 여러 번 해도 결과가 같음)
    */
   const skip = async (
     errorCode: GenerationErrorCode,
     backlogFrom: string | null = null,
   ): Promise<RunOutcome> => {
+    if (backlogFrom !== null && willBacklog(errorCode)) {
+      await recordRangeBacklog(target, push, deps, backlogFrom, scope);
+    }
+
     const recorded = await recordFailures(
       target,
       push,
@@ -300,18 +314,10 @@ export async function runAutoDraft(
       locale,
       deps,
     );
-    // 재전송이면 첫 실행이 이미 처리함
-    if (recorded === 'duplicate') return { status: 'duplicate' };
 
-    if (
-      backlogFrom !== null &&
-      kinds.includes('comlog') &&
-      isBacklogErrorCode(errorCode)
-    ) {
-      await recordRangeBacklog(target, push, deps, backlogFrom, scope);
-    }
-
-    return { status: 'skipped', errorCode };
+    return recorded === 'duplicate'
+      ? { status: 'duplicate' }
+      : { status: 'skipped', errorCode };
   };
 
   if (setting.prompt.trim() === '') return skip('no_preset');
@@ -337,12 +343,15 @@ export async function runAutoDraft(
       excluded,
       plans,
       scope,
+      willBacklog,
       locale,
       githubToken: gate.githubToken,
     });
 
-    // 작업을 못 만들었으면 선점한 경계는 이미 되돌렸으므로 지금 경계부터 밀린 커밋으로 봄
-    if (result.status === 'skip') return skip(result.errorCode, boundary);
+    // 작업을 못 만들었으면 (선점한 범위를 이미 밀린 커밋으로 남긴 경우가 아니면) 지금 경계부터 밀린 커밋으로 봄
+    if (result.status === 'skip') {
+      return skip(result.errorCode, result.backlogRecorded ? null : boundary);
+    }
     if (result.status !== 'conflict') return result;
 
     // 다른 트리거가 먼저 경계를 옮기거나 커밋을 썼음 → 지금 경계로 다시 계산
@@ -396,6 +405,7 @@ interface BatchAttempt {
   excluded: ReadonlyMap<string, unknown>;
   plans: PlannedKind[];
   scope: ConsumedScope;
+  willBacklog: (errorCode: GenerationErrorCode) => boolean;
   locale: Locale;
   githubToken: string;
 }
@@ -403,7 +413,12 @@ interface BatchAttempt {
 type AttemptResult =
   | Exclude<RunOutcome, { status: 'skipped' }>
   | { status: 'skipped'; errorCode: 'runner_unavailable' }
-  | { status: 'skip'; errorCode: GenerationErrorCode }
+  // backlogRecorded: 선점한 범위를 이미 밀린 커밋으로 남김 (경계는 푸시 끝 그대로)
+  | {
+      status: 'skip';
+      errorCode: GenerationErrorCode;
+      backlogRecorded?: boolean;
+    }
   | { status: 'conflict' };
 
 /**
@@ -415,7 +430,15 @@ async function tryStartBatch(
   target: PushTarget,
   push: TriggerPush,
   deps: RunDeps,
-  { boundary, excluded, plans, scope, locale, githubToken }: BatchAttempt,
+  {
+    boundary,
+    excluded,
+    plans,
+    scope,
+    willBacklog,
+    locale,
+    githubToken,
+  }: BatchAttempt,
 ): Promise<AttemptResult> {
   const { userId, repositoryId, setting } = target;
   const plan = await computeAutoDraftBatch(
@@ -487,13 +510,38 @@ async function tryStartBatch(
     throw error;
   }
 
-  if (created.status !== 'created') {
+  if (created.status === 'duplicate' || created.status === 'overlap') {
     await revert();
 
-    if (created.status === 'duplicate') return { status: 'duplicate' };
-    if (created.status === 'overlap') return { status: 'conflict' };
+    return created.status === 'duplicate'
+      ? { status: 'duplicate' }
+      : { status: 'conflict' };
+  }
 
-    return { status: 'skip', errorCode: slotErrorCode(created.status) };
+  if (created.status !== 'created') {
+    const errorCode = slotErrorCode(created.status);
+
+    // 회차가 막혔고 끝까지 선점했으면 경계를 되돌리지 않고 이 묶음을 그대로 밀린 커밋으로 남김
+    // (되돌렸다 다시 옮기면 그 사이 다른 트리거가 옛 경계로 같은 커밋을 가져갈 수 있음)
+    if (claimTo !== null && willBacklog(errorCode)) {
+      try {
+        await deps.recordBacklog(userId, repositoryId, batchShas);
+      } catch (error) {
+        // 기록하지 못했으면 경계를 되돌려 재전송이 처음부터 다시 처리하게 함
+        await revert().catch((revertError: unknown) =>
+          reportError(revertError, 'auto-draft.revert-boundary', {
+            repositoryId,
+          }),
+        );
+        throw error;
+      }
+
+      return { status: 'skip', errorCode, backlogRecorded: true };
+    }
+
+    await revert();
+
+    return { status: 'skip', errorCode };
   }
 
   const jobIds = created.jobs.map((job) => job.jobId);
@@ -511,7 +559,11 @@ async function tryStartBatch(
   // 하나도 시작하지 못했을 때만 경계를 되돌림 (하나라도 시작했으면 그 작업이 커밋을 쓰고 있음)
   // 경계를 먼저 되돌려 failJob 이 실패해도 항상 복구
   const noneStarted = failedJobIds.length === jobIds.length;
-  if (noneStarted) await revert();
+  if (noneStarted && claimTo !== null) {
+    await revert();
+    // 경계를 지나가지 않았으므로 실패한 회차의 커밋을 밀린 커밋으로 남기지 않게 표시를 지움
+    await deps.clearBoundaryClaim(jobIds);
+  }
 
   // 작업 행이 이미 있으므로 실패 행을 따로 남기지 않음
   for (const jobId of failedJobIds) {

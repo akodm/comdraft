@@ -93,6 +93,7 @@ const makeDeps = (over: Partial<RunDeps> = {}) => {
     recordFailure: vi.fn(async () => 'recorded' as const),
     moveBoundary: vi.fn(async () => true),
     recordBacklog: vi.fn(async () => {}),
+    clearBoundaryClaim: vi.fn(async () => {}),
     getBoundary: vi.fn(async (): Promise<string | null> => OLD),
     getLocale: vi.fn(async () => 'en' as const),
     ...over,
@@ -836,13 +837,70 @@ describe('runAutoDraft', () => {
           options: expect.objectContaining({ postType: 'worklog' }),
         }),
       );
-      // 회차가 막혔으므로 밀린 커밋으로 남기고 경계는 푸시 끝
+      // 회차가 막혔으므로 선점한 묶음을 그대로 밀린 커밋으로 남기고 경계는 되돌리지 않음
       expect(deps.recordBacklog).toHaveBeenCalledWith('u1', 'r1', [
         'c1',
         'c2',
         'c3',
       ]);
-      expect(deps.moveBoundary).toHaveBeenLastCalledWith('u1', 'r1', OLD, 'c3');
+      expect(deps.moveBoundary).toHaveBeenCalledTimes(1);
+      expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c3');
+      // 범위를 다시 계산하지 않음
+      expect(deps.compare).toHaveBeenCalledTimes(1);
+    });
+
+    it('선점 뒤 rate_limited 로 막힌 회차: 경계를 되돌리지 않고(옛 경계로 돌아가는 틈 없음) 밀린 커밋을 실패 행보다 먼저', async () => {
+      const deps = makeDeps({
+        createDraftJobs: vi.fn(async () => ({
+          status: 'rate_limited' as const,
+        })),
+      });
+      const out = await runAutoDraft(target({}, true), push('c3'), deps);
+      expect(out).toEqual({ status: 'skipped', errorCode: 'rate_limited' });
+      expect(deps.moveBoundary).not.toHaveBeenCalledWith('u1', 'r1', 'c3', OLD);
+      expect(deps.moveBoundary).toHaveBeenCalledTimes(1);
+      expect(deps.recordBacklog).toHaveBeenCalledWith('u1', 'r1', [
+        'c1',
+        'c2',
+        'c3',
+      ]);
+      expect(
+        vi.mocked(deps.recordBacklog).mock.invocationCallOrder[0],
+      ).toBeLessThan(vi.mocked(deps.recordFailure).mock.invocationCallOrder[0]);
+    });
+
+    it('선점 뒤 막혔는데 밀린 커밋 기록이 실패하면 경계를 되돌리고 오류를 던짐 (실패 행 없음)', async () => {
+      const deps = makeDeps({
+        createDraftJobs: vi.fn(async () => ({
+          status: 'too_many_active' as const,
+        })),
+        recordBacklog: vi.fn(async () => {
+          throw new Error('db');
+        }),
+      });
+      await expect(
+        runAutoDraft(target({}, true), push('c3'), deps),
+      ).rejects.toThrow('db');
+      expect(deps.moveBoundary).toHaveBeenLastCalledWith('u1', 'r1', 'c3', OLD);
+      expect(deps.recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('20개에서 잘려 선점하지 않은 묶음이 막히면 범위 전부를 다시 계산해 밀린 커밋으로, 경계는 푸시 끝', async () => {
+      const commits = Array.from({ length: 25 }, (_, i) => commit(i + 1));
+      const deps = makeDeps({
+        compare: vi.fn(async () => ({ status: 'ok' as const, commits })),
+        createDraftJobs: vi.fn(async () => ({
+          status: 'too_many_active' as const,
+        })),
+      });
+      await runAutoDraft(target({}, true), push('c25'), deps);
+      expect(deps.recordBacklog).toHaveBeenCalledWith(
+        'u1',
+        'r1',
+        commits.map((c) => c.sha),
+      );
+      expect(deps.moveBoundary).toHaveBeenCalledTimes(1);
+      expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c25');
     });
 
     const quotaGate = () =>
@@ -968,14 +1026,44 @@ describe('runAutoDraft', () => {
       expect(deps.moveBoundary).not.toHaveBeenCalled();
     });
 
-    it('재전송으로 실패 행이 duplicate 면 backlog 를 남기지 않음', async () => {
-      const deps = makeDeps({
-        gate: quotaGate(),
-        recordFailure: vi.fn(async () => 'duplicate' as const),
-      });
+    it('밀린 커밋은 실패 행보다 먼저 기록', async () => {
+      const deps = makeDeps({ gate: quotaGate() });
+      await runAutoDraft(target({}, true), push('c3'), deps);
+      const backlogAt = vi.mocked(deps.recordBacklog).mock
+        .invocationCallOrder[0];
+      const boundaryAt = vi.mocked(deps.moveBoundary).mock
+        .invocationCallOrder[0];
+      const failureAt = vi.mocked(deps.recordFailure).mock
+        .invocationCallOrder[0];
+      expect(backlogAt).toBeLessThan(failureAt);
+      expect(boundaryAt).toBeLessThan(failureAt);
+    });
+
+    it('범위 계산(compare)이 던지면 실패 행이 없어 재전송이 밀린 커밋을 다시 기록', async () => {
+      const commits = [commit(1), commit(2), commit(3, '[comdraft]')];
+      const compare = vi
+        .fn<RunDeps['compare']>()
+        .mockRejectedValueOnce(new Error('github'))
+        .mockResolvedValue({ status: 'ok', commits });
+      const deps = makeDeps({ gate: quotaGate(), compare });
+
+      await expect(
+        runAutoDraft(target({}, true), push('c3'), deps),
+      ).rejects.toThrow('github');
+      expect(deps.recordFailure).not.toHaveBeenCalled();
+      expect(deps.recordBacklog).not.toHaveBeenCalled();
+      expect(deps.moveBoundary).not.toHaveBeenCalled();
+
+      // 웹훅이 internal 행을 남긴 뒤 재전송 → 실패 행은 duplicate 여도 밀린 커밋은 기록
+      vi.mocked(deps.recordFailure).mockResolvedValue('duplicate');
       const out = await runAutoDraft(target({}, true), push('c3'), deps);
       expect(out).toEqual({ status: 'duplicate' });
-      expect(deps.recordBacklog).not.toHaveBeenCalled();
+      expect(deps.recordBacklog).toHaveBeenCalledWith('u1', 'r1', [
+        'c1',
+        'c2',
+        'c3',
+      ]);
+      expect(deps.moveBoundary).toHaveBeenCalledWith('u1', 'r1', OLD, 'c3');
     });
 
     it('post log 중 회차 실행기 시작 실패 → 경계 유지, 회차 작업 runner_unavailable', async () => {
@@ -1009,6 +1097,34 @@ describe('runAutoDraft', () => {
       expect(deps.failJob).toHaveBeenCalledWith('j2', 'runner_unavailable');
       expect(deps.moveBoundary).toHaveBeenLastCalledWith('u1', 'r1', 'c3', OLD);
       expect(deps.recordBacklog).not.toHaveBeenCalled();
+      // 경계를 지나가지 않았으므로 선점 표시를 지운 뒤 실패 처리
+      expect(deps.clearBoundaryClaim).toHaveBeenCalledWith(['j1', 'j2']);
+      expect(
+        vi.mocked(deps.clearBoundaryClaim).mock.invocationCallOrder[0],
+      ).toBeLessThan(vi.mocked(deps.failJob).mock.invocationCallOrder[0]);
+    });
+
+    it('하나라도 시작했거나 선점하지 않았으면 선점 표시를 그대로 둠', async () => {
+      const partial = makeDeps({
+        startRunner: vi.fn(async ({ jobId }: { jobId: string }) => {
+          if (jobId === 'j2') throw new Error('down');
+        }),
+      });
+      await runAutoDraft(target({}, true), push('c3', both), partial);
+      expect(partial.clearBoundaryClaim).not.toHaveBeenCalled();
+
+      const capped = makeDeps({
+        compare: vi.fn(async () => ({
+          status: 'ok' as const,
+          commits: Array.from({ length: 25 }, (_, i) => commit(i + 1)),
+        })),
+        startRunner: vi.fn(async () => {
+          throw new Error('down');
+        }),
+      });
+      await runAutoDraft(target({}, true), push('c25'), capped);
+      expect(capped.clearBoundaryClaim).not.toHaveBeenCalled();
+      expect(capped.moveBoundary).not.toHaveBeenCalled();
     });
 
     it('listExcludedShas 에 backlog 가 있으면 묶음에서 빠짐 (다음 트리거)', async () => {
