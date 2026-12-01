@@ -385,10 +385,12 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
         </p>
       </div>
 
+      {/* 자동 초안 기본 옵션은 일반 글 기준 (회차는 유형·길이가 고정이라 따로 고르지 않음) */}
       <PromptOptions
         value={options}
         onChange={setOptions}
         allowedModels={initial.allowedModels}
+        draftKind="post"
       />
 
       <div className="flex flex-wrap items-center gap-3">

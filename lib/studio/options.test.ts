@@ -6,6 +6,7 @@ vi.mock('@lingui/core/macro', () => ({ msg: (id: unknown) => id }));
 import {
   applyDraftKindOptions,
   DEFAULT_PROMPT_OPTIONS,
+  fitOptionsToKind,
   parsePromptOptions,
 } from '@/lib/studio/options';
 
@@ -70,5 +71,43 @@ describe('applyDraftKindOptions', () => {
         postType: 'worklog',
       }),
     ).toBeNull();
+  });
+});
+
+describe('fitOptionsToKind (화면에서 고를 옵션)', () => {
+  it('comlog 는 작업 기록·짧게로 고정하고 나머지는 그대로', () => {
+    expect(
+      fitOptionsToKind('comlog', {
+        ...DEFAULT_PROMPT_OPTIONS,
+        tone: 'friendly',
+        postType: 'lecture',
+        length: 'long',
+      }),
+    ).toEqual({
+      ...DEFAULT_PROMPT_OPTIONS,
+      tone: 'friendly',
+      postType: 'worklog',
+      length: 'short',
+    });
+  });
+
+  it('일반 글에 저장된 worklog 는 기본 글 종류로 (고를 수 없는 값이 선택된 채 남지 않게)', () => {
+    expect(
+      fitOptionsToKind('post', {
+        ...DEFAULT_PROMPT_OPTIONS,
+        postType: 'worklog',
+        length: 'short',
+      }),
+    ).toEqual({
+      ...DEFAULT_PROMPT_OPTIONS,
+      postType: DEFAULT_PROMPT_OPTIONS.postType,
+      length: 'short',
+    });
+  });
+
+  it('일반 글의 고를 수 있는 값은 그대로', () => {
+    const options = { ...DEFAULT_PROMPT_OPTIONS, postType: 'lecture' as const };
+
+    expect(fitOptionsToKind('post', options)).toBe(options);
   });
 });

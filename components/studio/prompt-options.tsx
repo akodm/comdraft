@@ -28,6 +28,7 @@ import {
   REQUIRED_BLOCKS,
   TONE_LABELS,
   TONES,
+  type DraftKind,
   type PromptOptions as PromptOptionsValue,
   type RequiredBlock,
 } from '@/lib/studio/options';
@@ -297,6 +298,8 @@ interface PromptOptionsProps {
   onChange: (value: PromptOptionsValue) => void;
   // 현재 등급에서 쓸 수 있는 모델 (나머지는 잠금 표시)
   allowedModels: GenerationModel[];
+  // 초안 종류 (comlog 회차는 유형·길이가 고정이라 고르지 않고 보여 주기만 함)
+  draftKind: DraftKind;
   // 작업 영역이 패널 높이를 재서 편집기 아래 여백을 맞추는 데 사용
   ref?: Ref<HTMLElement>;
   className?: string;
@@ -328,6 +331,7 @@ const PromptOptions = ({
   value,
   onChange,
   allowedModels,
+  draftKind,
   ref,
   className = '',
   children,
@@ -442,22 +446,39 @@ const PromptOptions = ({
           value={value.tone}
           onChange={(tone) => onChange({ ...value, tone })}
         />
-        <RadioGroup
-          label={POST_TYPE_LABEL}
-          name={`${groupName}-type`}
-          values={SELECTABLE_POST_TYPES}
-          labels={POST_TYPE_LABELS}
-          value={value.postType}
-          onChange={(postType) => onChange({ ...value, postType })}
-        />
-        <RadioGroup
-          label={LENGTH_LABEL}
-          name={`${groupName}-length`}
-          values={LENGTHS}
-          labels={LENGTH_LABELS}
-          value={value.length}
-          onChange={(length) => onChange({ ...value, length })}
-        />
+        {draftKind === 'comlog' ? (
+          // 회차는 작업 기록·짧게로 고정 (서버도 같은 값으로 바꿈)
+          <div className="min-w-0 pc:w-70">
+            <p className="mb-2 text-[11px] leading-[normal] font-bold text-ink-faint pc:font-normal">
+              {i18n._(POST_TYPE_LABEL)} · {i18n._(LENGTH_LABEL)}
+            </p>
+            <p className="flex h-7 items-center gap-1.5 text-[12px] leading-[normal] text-ink-muted pc:h-auto">
+              {i18n._(POST_TYPE_LABELS.worklog)} · {i18n._(LENGTH_LABELS.short)}
+              <span className="text-ink-faint">
+                <Trans>(회차는 고정)</Trans>
+              </span>
+            </p>
+          </div>
+        ) : (
+          <>
+            <RadioGroup
+              label={POST_TYPE_LABEL}
+              name={`${groupName}-type`}
+              values={SELECTABLE_POST_TYPES}
+              labels={POST_TYPE_LABELS}
+              value={value.postType}
+              onChange={(postType) => onChange({ ...value, postType })}
+            />
+            <RadioGroup
+              label={LENGTH_LABEL}
+              name={`${groupName}-length`}
+              values={LENGTHS}
+              labels={LENGTH_LABELS}
+              value={value.length}
+              onChange={(length) => onChange({ ...value, length })}
+            />
+          </>
+        )}
         <RadioGroup
           label={MODEL_LABEL}
           name={`${groupName}-model`}

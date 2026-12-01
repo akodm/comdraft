@@ -6,6 +6,7 @@ import type { SkipReason } from '@/lib/auto-draft/batch';
 import {
   getCommitMarkers,
   getCommitMenu,
+  getOffMarkers,
   isCollectable,
 } from '@/lib/auto-draft/markers';
 
@@ -18,6 +19,7 @@ const state = {
   backlogShas: new Set<string>(),
   comlogUsedShas: new Set<string>(),
   appliedShas: new Set<string>(),
+  viewKind: 'post' as const,
 };
 
 describe('getCommitMarkers', () => {
@@ -220,5 +222,87 @@ describe('밀린 커밋을 제외한 뒤', () => {
       { kind: 'excluded', reason: 'user' },
     ]);
     expect(getCommitMenu(commit, moved)).toEqual({ exclude: 'restore' });
+  });
+});
+
+describe('회차 화면의 사용됨 표시', () => {
+  const comlogView = {
+    ...state,
+    viewKind: 'comlog' as const,
+    // 회차 화면이면 서버가 회차 작업(출처 무관)에 쓴 커밋 전체를 보냄
+    comlogUsedShas: new Set(['b']),
+    skipped: new Map<string, SkipReason>([['c', 'consumed']]),
+  };
+
+  it('회차에 쓴 커밋은 자동 대상 대신 회차에 사용됨', () => {
+    expect(getCommitMarkers({ ...base, sha: 'b' }, comlogView)).toEqual([
+      { kind: 'comlog_used' },
+    ]);
+  });
+
+  it('일반 글 자동 초안에만 쓴 커밋은 회차 화면에서 사용됨이 아님', () => {
+    expect(getCommitMarkers({ ...base, sha: 'c' }, comlogView)).toEqual([]);
+  });
+
+  it('일반 초안 화면은 지금 규칙 (commit_trigger 사용됨만)', () => {
+    const postView = { ...comlogView, viewKind: 'post' as const };
+
+    expect(getCommitMarkers({ ...base, sha: 'c' }, postView)).toEqual([
+      { kind: 'consumed' },
+    ]);
+    expect(getCommitMarkers({ ...base, sha: 'b' }, postView)).toEqual([
+      { kind: 'auto', position: 2 },
+    ]);
+  });
+
+  it('제외가 회차 사용됨보다 먼저', () => {
+    expect(
+      getCommitMarkers(
+        { ...base, sha: 'b' },
+        {
+          ...comlogView,
+          excluded: new Map<string, 'user'>([['b', 'user']]),
+        },
+      ),
+    ).toEqual([{ kind: 'excluded', reason: 'user' }]);
+  });
+
+  it('회차 사용됨이면서 이 회차에 적용된 커밋은 둘 다', () => {
+    expect(
+      getCommitMarkers(
+        { ...base, sha: 'b' },
+        { ...comlogView, appliedShas: new Set(['b']) },
+      ),
+    ).toEqual([{ kind: 'comlog_used' }, { kind: 'applied' }]);
+  });
+});
+
+describe('getOffMarkers (자동 초안 꺼짐)', () => {
+  const off = {
+    appliedShas: new Set(['a']),
+    comlogUsedShas: new Set(['a', 'b']),
+    viewKind: 'comlog' as const,
+  };
+
+  it('회차 화면은 회차 사용됨과 적용됨', () => {
+    expect(getOffMarkers(base, off)).toEqual([
+      { kind: 'comlog_used' },
+      { kind: 'applied' },
+    ]);
+    expect(getOffMarkers({ ...base, sha: 'b' }, off)).toEqual([
+      { kind: 'comlog_used' },
+    ]);
+  });
+
+  it('일반 초안 화면은 적용됨만', () => {
+    expect(getOffMarkers(base, { ...off, viewKind: 'post' })).toEqual([
+      { kind: 'applied' },
+    ]);
+  });
+
+  it('머지 커밋은 표시 없음', () => {
+    expect(getOffMarkers({ sha: 'a', parentShas: ['x', 'y'] }, off)).toEqual(
+      [],
+    );
   });
 });

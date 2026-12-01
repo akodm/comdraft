@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation';
 import ComlogProjectEditor from '@/components/studio/comlog-project-editor';
 import { requireSession } from '@/lib/auth/session';
-import { refreshProjectRepoPrivacy } from '@/lib/comlog/store';
+import {
+  getComlogProject,
+  refreshProjectRepoPrivacy,
+} from '@/lib/comlog/store';
 import { initLingui } from '@/lib/i18n/server';
 import { getComlogEditorData } from '@/lib/studio/comlog-editor';
 import { getStudioRepository } from '@/lib/studio/queries';
@@ -18,7 +21,11 @@ export default async function ComlogProjectPage({
   const { user } = await requireSession();
   const { repositoryId } = await params;
 
-  if (!(await getStudioRepository(user.id, repositoryId))) {
+  // 프로젝트가 없으면 GitHub 를 부르지 않고 바로 404
+  if (
+    !(await getStudioRepository(user.id, repositoryId)) ||
+    !(await getComlogProject(user.id, repositoryId))
+  ) {
     notFound();
   }
 

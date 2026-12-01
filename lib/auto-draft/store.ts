@@ -343,6 +343,31 @@ export async function findConsumedShas(
   );
 }
 
+/**
+ * 이 사용자·저장소의 회차 작업(출처 무관, 진행 중·되묻기·완료)이 쓴 커밋 전체
+ * - 회차 화면의 커밋 목록 "회차에 사용됨" 표시용 (화면이 어떤 커밋을 불러왔는지 서버는 모르므로 범위 없이)
+ * - 조건은 findConsumedShas 의 comlog 범위와 같음
+ */
+export async function listComlogUsedShas(
+  userId: string,
+  repositoryId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ commitShas: draftPrompt.commitShas })
+    .from(draftPrompt)
+    .where(
+      and(
+        eq(draftPrompt.userId, userId),
+        eq(draftPrompt.repositoryId, repositoryId),
+        eq(draftPrompt.kind, 'draft'),
+        consumedScopeCondition('comlog'),
+        inArray(draftPrompt.status, CONSUMING_STATUSES),
+      ),
+    );
+
+  return [...new Set(rows.flatMap((row) => row.commitShas))];
+}
+
 // 초안의 최근 완료된 초안 작성 작업이 쓴 커밋 (커밋 줄의 "이 초안에 반영됨" 표시용, 없으면 빈 배열)
 export async function getAppliedShas(
   userId: string,

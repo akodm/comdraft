@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Editor } from '@tiptap/react';
 import DraftEditor from '@/components/studio/draft-editor';
+import EntryCommitSummary from '@/components/studio/entry-commit-summary';
 import QuotaExhaustedBanner from '@/components/studio/quota-exhausted-banner';
 import PromptComposer from '@/components/studio/prompt-composer';
 import PromptOptions from '@/components/studio/prompt-options';
@@ -21,6 +22,7 @@ import { useReferenceLinks } from '@/hooks/use-reference-links';
 import { hasDraftBody } from '@/lib/studio/draft-blank';
 import {
   DEFAULT_PROMPT_OPTIONS,
+  fitOptionsToKind,
   type DraftKind,
   type PromptOptions as PromptOptionsValue,
 } from '@/lib/studio/options';
@@ -49,7 +51,7 @@ const StudioWorkspace = ({
   newDraftKind = 'post',
   allowedModels,
 }: StudioWorkspaceProps) => {
-  const { repository, autoDraft, replaceCommits } = useStudio();
+  const { repository, autoDraft, preselectEntryCommits } = useStudio();
   const router = useLocalizedRouter();
   const draftKind = draft?.kind ?? newDraftKind;
   // AI 작업: 초안 작성이 진행 중(또는 결과 반영 전)이면 편집기/참고 링크/제출 잠금,
@@ -66,16 +68,16 @@ const StudioWorkspace = ({
     onAwaitingInput: router.refresh,
   });
   // 회차에 반영한 커밋 (바뀔 때만 다시 고르도록 문자열 키로 비교)
-  const appliedKey =
-    draft?.kind === 'comlog' ? draft.appliedShas.join(',') : '';
+  const entryId = draft?.kind === 'comlog' ? draft.id : null;
+  const appliedKey = entryId ? (draft?.appliedShas.join(',') ?? '') : '';
 
   // 회차를 열면(또는 다시 작성한 결과가 반영되면) 그 회차에 반영한 커밋을 고른 상태로 시작
-  // - 반영한 커밋이 없으면(작성 전·작성 중) 사용자가 고른 커밋을 그대로 둠
+  // - 반영한 커밋이 없으면(작성 전·작성 중) 고른 커밋을 그대로 두고, 회차를 떠나면 레이아웃이 비움
   useEffect(() => {
-    if (appliedKey) {
-      replaceCommits(appliedKey.split(','));
+    if (entryId && appliedKey) {
+      preselectEntryCommits(entryId, appliedKey.split(','));
     }
-  }, [appliedKey, replaceCommits]);
+  }, [entryId, appliedKey, preselectEntryCommits]);
   // 작성 요청 영역의 진행 상태·실패 안내는 초안 작성 작업만 (빈칸 채우기 안내는 그 빈칸에)
   const draftJob = generation.job?.kind === 'draft' ? generation.job : null;
   const editorRef = useRef<Editor | null>(null);
@@ -83,8 +85,9 @@ const StudioWorkspace = ({
   const hasBody = () =>
     hasDraftBody(editorRef.current?.getJSON() ?? draft?.content ?? null);
   // 초안의 마지막 작성 요청 옵션으로 시작
-  const [options, setOptions] = useState<PromptOptionsValue>(
-    draft?.promptOptions ?? DEFAULT_PROMPT_OPTIONS,
+  // 회차는 유형·길이를 고정 값으로, 일반 글에 남은 worklog 는 고를 수 있는 값으로 맞춰 시작
+  const [options, setOptions] = useState<PromptOptionsValue>(() =>
+    fitOptionsToKind(draftKind, draft?.promptOptions ?? DEFAULT_PROMPT_OPTIONS),
   );
   const referenceLinks = useReferenceLinks(
     repository.id,
@@ -180,6 +183,9 @@ const StudioWorkspace = ({
             onDismiss={generation.dismissExhaustedNotice}
           />
         )}
+        {draft?.kind === 'comlog' && (
+          <EntryCommitSummary appliedShas={draft.appliedShas} />
+        )}
         <DraftEditor
           repositoryId={repository.id}
           draft={draft}
@@ -200,6 +206,7 @@ const StudioWorkspace = ({
             value={options}
             onChange={setOptions}
             allowedModels={allowedModels}
+            draftKind={draftKind}
             className="absolute inset-x-0 bottom-full z-10 mb-3"
           >
             <ReferenceLinks

@@ -20,7 +20,7 @@ import type { StudioCommit } from '@/lib/actions/studio';
 import {
   getCommitMarkers,
   getCommitMenu,
-  type CommitMarker,
+  getOffMarkers,
   type MarkerState,
 } from '@/lib/auto-draft/markers';
 import { MAX_GENERATION_COMMITS } from '@/lib/generation/limits';
@@ -30,8 +30,11 @@ import type { DraftKind } from '@/lib/studio/options';
 // 목록 끝이 스크롤 영역 아래 이만큼 가까워지면 다음 30개 요청
 const PRELOAD_MARGIN = '200px';
 
-// 자동 초안이 꺼져 있을 때도 보이는 "적용됨" 표시
-const APPLIED_MARKERS: CommitMarker[] = [{ kind: 'applied' }];
+// 자동 초안이 꺼져 있을 때 표시 계산에 쓰는 값 (적용됨·회차에 사용됨)
+type OffMarkerState = Pick<
+  MarkerState,
+  'appliedShas' | 'comlogUsedShas' | 'viewKind'
+>;
 
 interface CommitRowProps {
   commit: StudioCommit;
@@ -39,8 +42,8 @@ interface CommitRowProps {
   onToggle: (sha: string) => void;
   // 보고 있는 초안의 종류 (적용됨 문구용)
   draftKind: DraftKind | null;
-  // 자동 초안이 꺼져 있을 때 이 커밋이 보고 있는 초안에 적용됐는지 (켜져 있으면 표시 계산에 포함)
-  isApplied: boolean;
+  // 자동 초안이 꺼져 있을 때의 표시 (켜져 있거나 상태를 모르면 null)
+  offState: OffMarkerState | null;
   // 자동 초안이 꺼져 있거나 상태를 모르면 null (표시와 메뉴를 숨김)
   autoDraft: {
     markerState: MarkerState;
@@ -55,7 +58,7 @@ const CommitRow = ({
   isSelected,
   onToggle,
   draftKind,
-  isApplied,
+  offState,
   autoDraft,
 }: CommitRowProps) => {
   const { t } = useLingui();
@@ -112,8 +115,11 @@ const CommitRow = ({
           )}
         </div>
       )}
-      {!autoDraft && isApplied && (
-        <CommitMarkers markers={APPLIED_MARKERS} draftKind={draftKind} />
+      {offState && (
+        <CommitMarkers
+          markers={getOffMarkers(commit, offState)}
+          draftKind={draftKind}
+        />
       )}
       <a
         href={commit.htmlUrl}
@@ -258,10 +264,13 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
     commitHistory,
     autoDraft,
     activeDraftKind,
+    isComlogView,
     selectedShas,
     toggleCommit,
     setOpenPanel,
   } = useStudio();
+  // 회차 화면(소개·새 회차·회차)은 "사용됨" 을 회차 작업 기준으로 봄
+  const viewKind: DraftKind = isComlogView ? 'comlog' : 'post';
   const { commits, state, hasMore, loadMore } = commitHistory;
   const selectedCount = selectedShas.size;
   const sidebarWidth = useSidebarWidth('commits');
@@ -292,17 +301,26 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
         autoDraftState.excluded.map(({ sha, reason }) => [sha, reason]),
       ),
       backlogShas: new Set(autoDraftState.backlog),
-      comlogUsedShas: new Set(autoDraftState.backlogUsed),
+      // 회차 화면은 회차 작업에 쓴 커밋 전체 (밀린 커밋 중 쓴 것도 포함됨)
+      comlogUsedShas: new Set([
+        ...autoDraftState.backlogUsed,
+        ...autoDraftState.comlogUsed,
+      ]),
       appliedShas: new Set(autoDraftState.appliedShas),
+      viewKind,
     };
-  }, [autoDraftState]);
-  // 자동 초안이 꺼져 있으면 적용됨 표시만 (회차는 스튜디오에서 직접 쓰므로)
-  const offAppliedShas = useMemo(
+  }, [autoDraftState, viewKind]);
+  // 자동 초안이 꺼져 있어도 회차는 스튜디오에서 직접 쓰므로 적용됨·회차에 사용됨은 보임
+  const offState = useMemo<OffMarkerState | null>(
     () =>
-      new Set(
-        autoDraftState?.status === 'off' ? autoDraftState.appliedShas : [],
-      ),
-    [autoDraftState],
+      autoDraftState?.status === 'off'
+        ? {
+            appliedShas: new Set(autoDraftState.appliedShas),
+            comlogUsedShas: new Set(autoDraftState.comlogUsed),
+            viewKind,
+          }
+        : null,
+    [autoDraftState, viewKind],
   );
   const { run: runAutoDraftAction, isPending: isAutoDraftPending } = autoDraft;
   const rowAutoDraft = useMemo(
@@ -403,7 +421,7 @@ const CommitSidebar = ({ isOpen }: CommitSidebarProps) => {
             isSelected={selectedShas.has(commit.sha)}
             onToggle={toggleCommit}
             draftKind={activeDraftKind}
-            isApplied={offAppliedShas.has(commit.sha)}
+            offState={offState}
             autoDraft={rowAutoDraft}
           />
         ))}

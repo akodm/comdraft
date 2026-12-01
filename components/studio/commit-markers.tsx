@@ -12,6 +12,7 @@ const MARKER_ICONS: Record<CommitMarker['kind'], string> = {
   auto: '/images/studio/layers.svg',
   excluded: '/images/studio/circle-slash.svg',
   consumed: '/images/studio/circle-check.svg',
+  comlog_used: '/images/studio/circle-check.svg',
   not_collected: '/images/studio/git-merge.svg',
   backlog: '/images/studio/clock-alert.svg',
   applied: '/images/studio/check-check.svg',
@@ -46,6 +47,8 @@ const CommitMarkers = ({ markers, draftKind }: CommitMarkersProps) => {
           : t`제외한 커밋입니다. 자동 대상에 들어가지 않습니다`;
       case 'consumed':
         return t`이미 자동 초안에 사용한 커밋입니다`;
+      case 'comlog_used':
+        return t`회차에 사용됨`;
       case 'not_collected':
         return t`머지 커밋은 내용이 없어 자동 대상에 들어가지 않습니다`;
       case 'backlog':

@@ -39,6 +39,8 @@ export interface StudioCommit {
   htmlUrl: string;
   // 머지 커밋 판정용 (부모가 둘 이상)
   parentShas: string[];
+  // 커밋 시각 (ISO, 회차 위 날짜 범위용 / GitHub 가 주지 않으면 null)
+  committedAt: string | null;
 }
 
 export type StudioCommitsResult =
@@ -81,12 +83,15 @@ export async function loadStudioCommits(
     return {
       status: 'ok',
       hasNextPage: result.hasNextPage,
-      commits: result.commits.map(({ sha, message, htmlUrl, parentShas }) => ({
-        sha,
-        subject: getCommitSubject(message),
-        htmlUrl,
-        parentShas,
-      })),
+      commits: result.commits.map(
+        ({ sha, message, htmlUrl, parentShas, committedAt }) => ({
+          sha,
+          subject: getCommitSubject(message),
+          htmlUrl,
+          parentShas,
+          committedAt,
+        }),
+      ),
     };
   } catch (error) {
     if (error instanceof GithubUserTokenError) {

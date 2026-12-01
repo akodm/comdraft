@@ -95,6 +95,13 @@ export const NOTICE_MESSAGES: Record<Notice, MessageDescriptor> = {
   error: msg`작성 요청을 보내지 못했습니다. 다시 시도해주세요.`,
 };
 
+// 커밋 내역에 아직 불러오지 않은 커밋 (오래된 회차의 반영 커밋 등, 제목을 모름)
+const UnloadedCommitLabel = () => (
+  <span className="text-ink-faint">
+    <Trans>커밋 내역에 아직 불러오지 않은 커밋</Trans>
+  </span>
+);
+
 // 커밋 선택 버튼 + 선택한 커밋 목록 팝오버 (개별 해제, 모두 해제)
 const SelectedCommitsMenu = () => {
   const { t } = useLingui();
@@ -158,7 +165,7 @@ const SelectedCommitsMenu = () => {
                       {sha}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-ink-muted">
-                      {commit.subject}
+                      {commit.subject ?? <UnloadedCommitLabel />}
                     </span>
                     <button
                       ref={index === 0 ? firstItemRef : undefined}
@@ -233,7 +240,11 @@ const SelectedCommitsSummary = () => {
             {shortSha(commit.sha)}
           </span>
           <span className="truncate text-ink-muted">
-            {stripCommitType(commit.subject)}
+            {commit.subject === null ? (
+              <UnloadedCommitLabel />
+            ) : (
+              stripCommitType(commit.subject)
+            )}
           </span>
         </li>
       ))}

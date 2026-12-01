@@ -11,6 +11,7 @@ import {
   getAutoDraftRepo,
   getAppliedShas,
   getAutoDraftSetting,
+  listComlogUsedShas,
   listExcludedShas,
   restoreCommit,
   saveAutoDraftSetting,
@@ -19,14 +20,16 @@ import {
 } from '@/lib/auto-draft/store';
 import type { ExcludedCommitReason } from '@/lib/db/schema/auto-draft';
 import type { GenerationModel } from '@/lib/generation/contract';
+import { isUuid } from '@/lib/images/rules';
 import { MAX_GENERATION_PROMPT_LENGTH } from '@/lib/generation/limits';
 import { getAllowedModels, isModelAllowed } from '@/lib/generation/models';
 import {
   DEFAULT_PROMPT_OPTIONS,
   parsePromptOptions,
+  type DraftKind,
   type PromptOptions,
 } from '@/lib/studio/options';
-import { getStudioRepository } from '@/lib/studio/queries';
+import { getStudioRepository, isOwnedDraft } from '@/lib/studio/queries';
 import { reportError } from '@/lib/observability/report-error';
 
 export type AutoDraftSettingsResult =
@@ -146,7 +149,7 @@ export interface AutoDraftSkipped {
 export type AutoDraftStateResult =
   | { status: 'not_found' | 'error' }
   // 자동 초안이 꺼져 있어도 회차는 스튜디오에서 직접 쓰므로 "적용됨" 표시는 함
-  | { status: 'off'; appliedShas: string[] }
+  | ({ status: 'off' } & AutoDraftViewState)
   | ({
       status: 'ok';
       // 묶음의 첫 커밋 (대상이 없으면 null)
@@ -161,16 +164,22 @@ export type AutoDraftStateResult =
       excluded: AutoDraftExcluded[];
     } & AutoDraftBacklogState);
 
-// 밀린 커밋과 보고 있는 초안에 반영한 커밋 (커밋 줄 표시·회차 사이드바 상단 표시용)
-export interface AutoDraftBacklogState {
+// 보고 있는 화면 기준 표시 (자동 초안이 꺼져 있어도 보냄)
+export interface AutoDraftViewState {
+  // 보고 있는 초안의 최근 완료 작업이 쓴 커밋
+  appliedShas: string[];
+  // 회차 화면일 때 회차 작업에 쓴 커밋 전체 (일반 글 화면은 빈 배열)
+  comlogUsed: string[];
+}
+
+// 밀린 커밋과 화면 기준 표시 (커밋 줄 표시·회차 사이드바 상단 표시용)
+export interface AutoDraftBacklogState extends AutoDraftViewState {
   // 밀린 커밋 전체 (회차에 쓴 것 포함)
   backlog: string[];
   // 밀린 커밋 중 회차 작업(실패 제외)에 쓴 것
   backlogUsed: string[];
   // 아직 회차에 쓰이지 않은 밀린 커밋 수
   openBacklogCount: number;
-  // 보고 있는 초안의 최근 완료 작업이 쓴 커밋
-  appliedShas: string[];
 }
 
 // 제외 목록에서 밀린 커밋(backlog)은 따로 뺌 (표시가 다르고 제외 취소 대상이 아님)
@@ -183,20 +192,46 @@ const toBacklogState = async (
   userId: string,
   repositoryId: string,
   excluded: Map<string, ExcludedCommitReason>,
-  draftId: string | undefined,
+  view: AutoDraftViewState,
 ): Promise<AutoDraftBacklogState> => {
   const backlog = Array.from(excluded)
     .filter(([, reason]) => reason === 'backlog')
     .map(([sha]) => sha);
   const used = await findConsumedShas(userId, repositoryId, backlog, 'comlog');
-  const appliedShas = draftId ? await getAppliedShas(userId, draftId) : [];
 
   return {
     backlog,
     backlogUsed: Array.from(used),
     openBacklogCount: countOpenBacklog(backlog, used),
-    appliedShas,
+    ...view,
   };
+};
+
+/**
+ * 화면 기준 표시 (적용됨·회차에 사용됨)
+ * - 초안 id 는 클라이언트 값이라 형식과 이 저장소의 본인 초안인지 먼저 확인 (아니면 null)
+ */
+const toViewState = async (
+  userId: string,
+  repositoryId: string,
+  draftId: string | undefined,
+  viewKind: unknown,
+): Promise<AutoDraftViewState | null> => {
+  if (
+    draftId !== undefined &&
+    (typeof draftId !== 'string' ||
+      !isUuid(draftId) ||
+      !(await isOwnedDraft(userId, repositoryId, draftId)))
+  ) {
+    return null;
+  }
+
+  const [appliedShas, comlogUsed] = await Promise.all([
+    draftId ? getAppliedShas(userId, draftId) : [],
+    viewKind === 'comlog' ? listComlogUsedShas(userId, repositoryId) : [],
+  ]);
+
+  return { appliedShas, comlogUsed };
 };
 
 /**
@@ -208,6 +243,8 @@ export async function loadAutoDraftState(
   repositoryId: string,
   // 보고 있는 초안 (있으면 그 초안의 최근 완료 작업 커밋에 applied 표시)
   draftId?: string,
+  // 화면 종류 (comlog 면 "사용됨" 을 회차 작업 기준으로)
+  viewKind?: DraftKind,
 ): Promise<AutoDraftStateResult> {
   const { user } = await requireSession();
   const repo = await getAutoDraftRepo(user.id, repositoryId);
@@ -216,23 +253,26 @@ export async function loadAutoDraftState(
     return { status: 'not_found' };
   }
 
-  const setting = await getAutoDraftSetting(user.id, repositoryId);
-
-  if (!setting?.enabled) {
-    return {
-      status: 'off',
-      appliedShas: draftId ? await getAppliedShas(user.id, draftId) : [],
-    };
-  }
-
   try {
+    const view = await toViewState(user.id, repositoryId, draftId, viewKind);
+
+    if (!view) {
+      return { status: 'error' };
+    }
+
+    const setting = await getAutoDraftSetting(user.id, repositoryId);
+
+    if (!setting?.enabled) {
+      return { status: 'off', ...view };
+    }
+
     const excluded = await listExcludedShas(user.id, repositoryId);
 
     const backlogState = await toBacklogState(
       user.id,
       repositoryId,
       excluded,
-      draftId,
+      view,
     );
 
     if (setting.boundarySha === null) {

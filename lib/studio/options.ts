@@ -153,7 +153,25 @@ export const applyDraftKindOptions = (
   options: PromptOptions,
 ): PromptOptions | null => {
   if (kind === 'comlog') {
-    return { ...options, postType: 'worklog', length: 'short' };
+    return fitOptionsToKind(kind, options);
   }
   return options.postType === 'worklog' ? null : options;
+};
+
+/**
+ * 화면(기본 옵션)에서 보여 줄 옵션
+ * - comlog 회차: 글 종류·길이를 고정 값으로 (화면은 읽기 전용으로 보여 줌)
+ * - 일반 글: 저장된 worklog 처럼 고를 수 없는 글 종류는 기본값으로 (선택이 비지 않고, 보내도 거부되지 않게)
+ */
+export const fitOptionsToKind = (
+  kind: DraftKind,
+  options: PromptOptions,
+): PromptOptions => {
+  if (kind === 'comlog') {
+    return { ...options, postType: 'worklog', length: 'short' };
+  }
+
+  return options.postType === 'worklog'
+    ? { ...options, postType: DEFAULT_PROMPT_OPTIONS.postType }
+    : options;
 };
