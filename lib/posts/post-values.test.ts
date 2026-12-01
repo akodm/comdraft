@@ -19,11 +19,17 @@ const link = (value: string, href: string): JSONContent => ({
 });
 
 describe('parsePostVisibility', () => {
-  it('공개 범위는 public, unlisted 만', () => {
-    expect(parsePostVisibility('public')).toBe('public');
-    expect(parsePostVisibility('unlisted')).toBe('unlisted');
-    expect(parsePostVisibility('private')).toBeNull();
-    expect(parsePostVisibility(undefined)).toBeNull();
+  it('일반 글의 공개 범위는 public, unlisted 만', () => {
+    expect(parsePostVisibility('public', 'post')).toBe('public');
+    expect(parsePostVisibility('unlisted', 'post')).toBe('unlisted');
+    expect(parsePostVisibility('private', 'post')).toBeNull();
+    expect(parsePostVisibility(undefined, 'post')).toBeNull();
+  });
+
+  it('comlog 회차는 private 도 허용', () => {
+    expect(parsePostVisibility('private', 'comlog')).toBe('private');
+    expect(parsePostVisibility('public', 'comlog')).toBe('public');
+    expect(parsePostVisibility('secret', 'comlog')).toBeNull();
   });
 });
 

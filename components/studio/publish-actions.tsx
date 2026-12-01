@@ -103,7 +103,9 @@ const PublishActions = ({
   );
   const { primary, canView, canUnpublish } = getPublishActions(publishState);
   const isDisabled = !draft || isLocked;
-  const hasMenu = canView || canUnpublish;
+  // 회차는 comlog 주소가 생기기 전까지 글 보기 링크가 없음 (게시 취소만)
+  const canViewPost = canView && draft?.kind === 'post';
+  const hasMenu = canViewPost || canUnpublish;
 
   const closeDialog = () => {
     if (!isPending) {
@@ -161,7 +163,10 @@ const PublishActions = ({
         });
         setOpenDialog(null);
         // 게시가 끝났음을 결과로 보여 주도록 게시된 글로 이동 (본문은 게시가 저장함)
-        router.push(getPostPath({ id: result.id, slug: result.slug }));
+        // - 회차는 /posts 주소로 열면 404 라 이동하지 않음 (comlog 주소는 공개 페이지 작업에서 연결)
+        if (draft.kind === 'post') {
+          router.push(getPostPath({ id: result.id, slug: result.slug }));
+        }
         return;
       }
 
@@ -247,7 +252,7 @@ const PublishActions = ({
               id={menuId}
               className="animate-dropdown absolute top-[calc(100%+8px)] right-0 z-20 w-33 rounded border border-line bg-white"
             >
-              {canView && publishState.post && (
+              {canViewPost && publishState.post && (
                 <LocalizedAnchor
                   ref={firstItemRef}
                   href={getPostPath(publishState.post)}
@@ -290,6 +295,8 @@ const PublishActions = ({
       )}
       {openDialog === 'publish' && draft && (
         <PublishDialog
+          kind={draft.kind}
+          projectVisibility={draft.projectVisibility}
           isRepublish={primary === 'republish'}
           initialVisibility={
             publishState.post?.visibility ?? DEFAULT_VISIBILITY

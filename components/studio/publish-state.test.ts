@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   getPublishActions,
+  getVisibilityChoices,
+  getVisibilityNotice,
   resolvePublishState,
 } from '@/components/studio/publish-state';
 
@@ -53,5 +55,37 @@ describe('resolvePublishState', () => {
         'temporary',
       ),
     ).toEqual({ status: 'temporary', post });
+  });
+});
+
+describe('getVisibilityChoices', () => {
+  it('일반 글은 공개와 일부 공개', () => {
+    expect(getVisibilityChoices('post')).toEqual(['public', 'unlisted']);
+  });
+
+  it('comlog 회차는 비공개까지 3개', () => {
+    expect(getVisibilityChoices('comlog')).toEqual([
+      'public',
+      'unlisted',
+      'private',
+    ]);
+  });
+});
+
+describe('getVisibilityNotice', () => {
+  it('프로젝트가 일부 공개고 회차가 공개면 목록 제외 안내', () => {
+    expect(getVisibilityNotice('unlisted', 'public')).toBe('project_unlisted');
+  });
+
+  it('프로젝트가 비공개면 나만 볼 수 있다는 안내', () => {
+    expect(getVisibilityNotice('private', 'public')).toBe('project_private');
+    expect(getVisibilityNotice('private', 'unlisted')).toBe('project_private');
+  });
+
+  it('회차가 더 좁거나 같으면 안내 없음', () => {
+    expect(getVisibilityNotice('public', 'private')).toBeNull();
+    expect(getVisibilityNotice('unlisted', 'unlisted')).toBeNull();
+    expect(getVisibilityNotice('unlisted', 'private')).toBeNull();
+    expect(getVisibilityNotice(null, 'public')).toBeNull();
   });
 });

@@ -2,6 +2,8 @@ import 'server-only';
 import { cache } from 'react';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
+import { getComlogProject } from '@/lib/comlog/store';
+import type { ComlogVisibility } from '@/lib/comlog/rules';
 import { db } from '@/lib/db';
 import {
   draft,
@@ -85,6 +87,8 @@ export interface StudioDraft extends Omit<
   tags: string[];
   // 게시 창의 작성자 표시: 미리보기용 GitHub 정보와 처음 선택돼 있을 설정
   publishAuthor: PublishAuthor;
+  // comlog 회차일 때 프로젝트의 공개 범위 (게시 창의 실효 공개 범위 안내용, 일반 글은 null)
+  projectVisibility: ComlogVisibility | null;
 }
 
 export interface PublishAuthor {
@@ -330,6 +334,7 @@ export const getStudioDraft = async (
     latestJob,
     latestDraftJob,
     publishAuthor,
+    project,
   ] = await Promise.all([
     // id 가 없는 빈칸(기능 추가 전 본문)에 id 를 붙여 저장 (빈칸 채우기는 저장된 id 로 찾음)
     isDraftDocument(row.content) ? persistBlankIds(row.id, row.content) : null,
@@ -338,6 +343,9 @@ export const getStudioDraft = async (
     getLatestDraftJob(row.id),
     getLatestDraftJob(row.id, 'draft'),
     getPublishAuthor(userId, currentAuthor),
+    row.kind === 'comlog'
+      ? getComlogProject(userId, repositoryId)
+      : Promise.resolve(null),
   ]);
 
   return {
@@ -359,5 +367,6 @@ export const getStudioDraft = async (
         ? latestDraftJob.id
         : null,
     publishAuthor,
+    projectVisibility: project?.visibility ?? null,
   };
 };
