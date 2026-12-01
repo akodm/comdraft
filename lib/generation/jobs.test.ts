@@ -178,12 +178,12 @@ describe('isTriggerDuplicateConflict', () => {
   it('트리거 SHA 유일 인덱스 충돌만 true (cause 도 확인)', () => {
     expect(
       jobs.isTriggerDuplicateConflict(
-        violation('draft_prompt_user_trigger_unique'),
+        violation('draft_prompt_user_trigger_kind_unique'),
       ),
     ).toBe(true);
     expect(
       jobs.isTriggerDuplicateConflict({
-        cause: violation('draft_prompt_user_trigger_unique'),
+        cause: violation('draft_prompt_user_trigger_kind_unique'),
       }),
     ).toBe(true);
     expect(

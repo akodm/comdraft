@@ -10,7 +10,7 @@ import {
   BRAND_BUTTON_CLASS,
   OUTLINE_BUTTON_CLASS,
 } from '@/components/studio/studio-styles';
-import type { PostVisibility } from '@/lib/db/schema';
+import type { PostVisibility, RegularPostVisibility } from '@/lib/db/schema';
 import {
   getNicknameProblem,
   normalizeAuthorNickname,
@@ -38,8 +38,9 @@ const FAILURE_MESSAGES: Record<PublishFailure, MessageDescriptor> = {
   error: msg`게시하지 못했습니다. 다시 시도해주세요.`,
 };
 
+// 일반 게시 창은 비공개(private)를 보이지 않음 (comlog 회차 전용)
 const VISIBILITY_OPTIONS: Array<{
-  value: PostVisibility;
+  value: RegularPostVisibility;
   label: MessageDescriptor;
   description: MessageDescriptor;
 }> = [

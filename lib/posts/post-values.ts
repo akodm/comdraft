@@ -1,5 +1,9 @@
 import type { JSONContent } from '@tiptap/core';
-import { POST_VISIBILITIES, type PostVisibility } from '@/lib/db/schema/post';
+import {
+  REGULAR_POST_VISIBILITIES,
+  type PostVisibility,
+  type RegularPostVisibility,
+} from '@/lib/db/schema/post';
 import type { Locale } from '@/lib/i18n/config';
 import {
   extractPostExcerpt,
@@ -13,8 +17,12 @@ import { createPostSlug } from '@/lib/posts/post-path';
  */
 
 // 클라이언트가 보낸 공개 범위를 확인 (허용 값이 아니면 null)
-export const parsePostVisibility = (value: unknown): PostVisibility | null => {
-  return POST_VISIBILITIES.find((visibility) => visibility === value) ?? null;
+export const parsePostVisibility = (
+  value: unknown,
+): RegularPostVisibility | null => {
+  return (
+    REGULAR_POST_VISIBILITIES.find((visibility) => visibility === value) ?? null
+  );
 };
 
 /**

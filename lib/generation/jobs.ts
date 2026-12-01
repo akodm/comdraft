@@ -726,7 +726,7 @@ export const isActiveJobConflict = (error: unknown) =>
 
 // 같은 커밋(SHA)으로 이미 자동 초안을 만든 경우 (사용자별 트리거 SHA 유일 인덱스)
 export const isTriggerDuplicateConflict = (error: unknown) =>
-  isUniqueViolation(error, 'draft_prompt_user_trigger_unique');
+  isUniqueViolation(error, 'draft_prompt_user_trigger_kind_unique');
 
 /* ---------- 작성기(Runner)가 쓰는 상태 전이 ---------- */
 

@@ -5,6 +5,7 @@ import type { DraftStatus, PostVisibility } from '@/lib/db/schema';
 export const VISIBILITY_LABELS: Record<PostVisibility, MessageDescriptor> = {
   public: msg`게시 · 공개`,
   unlisted: msg`게시 · 일부 공개`,
+  private: msg`게시 · 비공개`,
 };
 
 /**

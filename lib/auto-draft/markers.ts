@@ -1,10 +1,12 @@
+import type { ExcludedCommitReason } from '@/lib/db/schema/auto-draft';
 import { isMergeCommit, type SkipReason } from '@/lib/auto-draft/batch';
 
 /**
  * 스튜디오 커밋 줄에 붙이는 자동 초안 표시 계산 (순수 함수)
  */
 
-export type ExcludedReason = 'user' | 'force_push';
+// 밀린 커밋(backlog) 표시는 이후 작업에서 다룸, 지금은 스키마 값과 같게만 맞춤
+export type ExcludedReason = ExcludedCommitReason;
 
 export type CommitMarker =
   | { kind: 'anchor' }
