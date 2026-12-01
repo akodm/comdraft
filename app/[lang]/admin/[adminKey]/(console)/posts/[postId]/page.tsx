@@ -4,6 +4,7 @@ import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { ADMIN_TITLE_CLASS } from '@/components/admin/admin-styles';
 import AdminTable from '@/components/admin/admin-table';
+import VisibilityLabel from '@/components/admin/visibility-label';
 import ConfirmActionButton from '@/components/admin/confirm-action-button';
 import { banPost, deletePost, unbanPost } from '@/lib/actions/admin/posts';
 import { requireAdmin, requireAdminKey } from '@/lib/admin/guard';
@@ -103,11 +104,7 @@ export default async function AdminPostDetailPage({
             </LocalizedLink>
           </InfoRow>
           <InfoRow label={<Trans>공개 범위</Trans>}>
-            {post.visibility === 'public' ? (
-              <Trans>전체 공개</Trans>
-            ) : (
-              <Trans>일부 공개</Trans>
-            )}
+            <VisibilityLabel visibility={post.visibility} />
           </InfoRow>
           <InfoRow label={<Trans>언어</Trans>}>{post.locale}</InfoRow>
           <InfoRow label={<Trans>게시일</Trans>}>

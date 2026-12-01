@@ -6,6 +6,7 @@ import {
   ADMIN_TITLE_CLASS,
 } from '@/components/admin/admin-styles';
 import AdminPagination from '@/components/admin/admin-pagination';
+import VisibilityLabel from '@/components/admin/visibility-label';
 import AdminTable from '@/components/admin/admin-table';
 import LocalizedLink from '@/components/shared/localized-link';
 import { BRAND_BUTTON_CLASS } from '@/components/studio/studio-styles';
@@ -18,6 +19,7 @@ import {
   parseVisibility,
 } from '@/lib/admin/post-queries';
 import { getLocale, initLingui } from '@/lib/i18n/server';
+import type { AdminPostKindFilter } from '@/lib/posts/kind';
 import { parsePageParam } from '@/lib/posts/post-list';
 
 interface AdminPostsPageProps {
@@ -30,6 +32,10 @@ const readParam = (value: string | string[] | undefined): string => {
 
   return (first ?? '').trim().slice(0, 100);
 };
+
+// 종류 필터 (알 수 없는 값은 기본인 일반 글)
+const parseKind = (value: string): AdminPostKindFilter =>
+  value === 'comlog' || value === 'all' ? value : 'post';
 
 const formatDate = (date: Date, locale: string) =>
   new Intl.DateTimeFormat(locale, {
@@ -48,11 +54,13 @@ export default async function AdminPostsPage({
   const q = readParam(params.q);
   const visibility = parseVisibility(readParam(params.visibility));
   const postLocale = parsePostLocale(readParam(params.language));
+  const kind = parseKind(readParam(params.kind));
   const page = parsePageParam(params.page);
   const locale = await getLocale();
   const basePath = adminPath(locale, requireAdminKey(), 'posts');
   const { rows, total } = await listPosts({
     q,
+    kind,
     visibility,
     locale: postLocale,
     page,
@@ -79,6 +87,16 @@ export default async function AdminPostsPage({
           className={`${ADMIN_INPUT_CLASS} min-w-48 flex-1`}
         />
         <select
+          name="kind"
+          defaultValue={kind}
+          aria-label={i18n._(msg`종류`)}
+          className={`${ADMIN_SELECT_CLASS} w-auto`}
+        >
+          <option value="post">{i18n._(msg`일반 글`)}</option>
+          <option value="comlog">{i18n._(msg`comlog 회차`)}</option>
+          <option value="all">{i18n._(msg`전체`)}</option>
+        </select>
+        <select
           name="visibility"
           defaultValue={visibility ?? ''}
           aria-label={i18n._(msg`공개 범위`)}
@@ -87,6 +105,7 @@ export default async function AdminPostsPage({
           <option value="">{i18n._(msg`공개 범위 전체`)}</option>
           <option value="public">{i18n._(msg`전체 공개`)}</option>
           <option value="unlisted">{i18n._(msg`일부 공개`)}</option>
+          <option value="private">{i18n._(msg`비공개`)}</option>
         </select>
         <select
           name="language"
@@ -129,12 +148,7 @@ export default async function AdminPostsPage({
               </LocalizedLink>
             ),
             author: row.authorGithubLogin ?? row.authorEmail,
-            visibility:
-              row.visibility === 'public' ? (
-                <Trans>전체 공개</Trans>
-              ) : (
-                <Trans>일부 공개</Trans>
-              ),
+            visibility: <VisibilityLabel visibility={row.visibility} />,
             language: row.locale,
             publishedAt: formatDate(row.publishedAt, locale),
             views: row.viewCount,
@@ -157,6 +171,7 @@ export default async function AdminPostsPage({
         basePath={basePath}
         query={{
           q,
+          kind,
           visibility: visibility ?? '',
           language: postLocale ?? '',
         }}

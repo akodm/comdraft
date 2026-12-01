@@ -1,3 +1,4 @@
+import VisibilityLabel from '@/components/admin/visibility-label';
 import type { ReactNode } from 'react';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -76,9 +77,6 @@ const StatusLabel = ({ status }: { status: string }) => {
 
   return <Trans>답변 대기</Trans>;
 };
-
-const VisibilityLabel = ({ visibility }: { visibility: string }) =>
-  visibility === 'public' ? <Trans>전체 공개</Trans> : <Trans>일부 공개</Trans>;
 
 // 어드민 대시보드: 화면을 열 때 한 번 읽고, 새로고침 버튼을 눌렀을 때만 다시 읽음
 export default async function AdminDashboardPage({

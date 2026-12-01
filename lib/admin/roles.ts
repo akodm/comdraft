@@ -10,6 +10,8 @@ export const ADMIN_ACTIONS = [
   'user.changePlan',
   'post.ban',
   'post.unban',
+  'comlog.ban',
+  'comlog.unban',
   'prompt.edit',
   'post.delete',
   'history.delete',
@@ -29,6 +31,8 @@ const EDITOR_ACTIONS: readonly AdminAction[] = [
   'user.changePlan',
   'post.ban',
   'post.unban',
+  'comlog.ban',
+  'comlog.unban',
   'prompt.edit',
 ];
 
