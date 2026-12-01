@@ -364,7 +364,7 @@ export async function getAppliedShas(
   return row?.commitShas ?? [];
 }
 
-// 커밋을 자동 초안 대상에서 제외 (이미 제외된 SHA 는 무시)
+// 커밋을 자동 초안 대상에서 제외 (이미 제외된 SHA 는 무시, 단 밀린 커밋을 사용자가 제외하면 user 로 바뀜: shouldOverwriteExcludedReason)
 export async function excludeCommits(
   userId: string,
   repositoryId: string,
@@ -376,7 +376,19 @@ export async function excludeCommits(
   await db
     .insert(repositoryExcludedCommit)
     .values(shas.map((sha) => ({ userId, repositoryId, sha, reason })))
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [
+        repositoryExcludedCommit.userId,
+        repositoryExcludedCommit.repositoryId,
+        repositoryExcludedCommit.sha,
+      ],
+      set: { reason },
+      // 위 규칙: 기존 사유가 backlog 이고 새 사유가 user 일 때만 덮어씀
+      setWhere:
+        reason === 'user'
+          ? eq(repositoryExcludedCommit.reason, 'backlog')
+          : sql`false`,
+    });
 }
 
 // 회차를 만들지 못해 밀린 커밋으로 남김 (이미 제외 목록에 있으면 그 사유를 그대로 둠)

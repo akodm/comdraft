@@ -557,7 +557,12 @@ export const applyPendingDraftJobs = async (
   }
 
   // Lambda 가 직접 failed 로 남긴 회차 작업의 커밋도 다음 조회 때 밀린 커밋으로 반영
-  await syncFailedComlogBacklog(userId, repositoryId);
+  // 부가 반영이라 실패해도 스튜디오 화면 로드를 막지 않음
+  try {
+    await syncFailedComlogBacklog(userId, repositoryId);
+  } catch (error) {
+    reportError(error, 'generation.sync-comlog-backlog', { repositoryId });
+  }
 };
 
 // 초안을 바꿀 수 없는 상태인지 (정리 후 진행 중인 초안 작성 작업이 남아 있으면 잠금, 빈칸 채우기는 잠그지 않음)

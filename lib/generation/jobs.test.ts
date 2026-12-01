@@ -21,8 +21,11 @@ vi.mock('@/lib/db', () => ({ db: builder }));
 vi.mock('@/lib/comlog/backlog', () => ({
   syncFailedComlogBacklog: vi.fn(),
 }));
+vi.mock('@/lib/observability/report-error', () => ({ reportError: vi.fn() }));
 
 const jobs = await import('@/lib/generation/jobs');
+const { syncFailedComlogBacklog } = await import('@/lib/comlog/backlog');
+const { reportError } = await import('@/lib/observability/report-error');
 const toSql = (condition: SQL) => new PgDialect().sqlToQuery(condition).sql;
 
 describe('visibleToUser', () => {
@@ -204,5 +207,25 @@ describe('isTriggerDuplicateConflict', () => {
       ),
     ).toBe(false);
     expect(jobs.isTriggerDuplicateConflict(null)).toBe(false);
+  });
+});
+
+describe('applyPendingDraftJobs', () => {
+  it('밀린 커밋 반영이 실패해도 던지지 않고 보고만 한다', async () => {
+    const error = new Error('sync failed');
+    vi.mocked(syncFailedComlogBacklog).mockRejectedValueOnce(error);
+    // 반영할 완료 작업이 없도록 orderBy 가 빈 목록을 돌려줌
+    builder.orderBy = async () => [];
+
+    await expect(
+      jobs.applyPendingDraftJobs('u1', 'r1'),
+    ).resolves.toBeUndefined();
+    expect(reportError).toHaveBeenCalledWith(
+      error,
+      'generation.sync-comlog-backlog',
+      { repositoryId: 'r1' },
+    );
+
+    builder.orderBy = () => builder;
   });
 });

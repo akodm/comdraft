@@ -195,3 +195,30 @@ describe('backlog·applied 표시', () => {
     ).toEqual([{ kind: 'not_collected' }]);
   });
 });
+
+describe('밀린 커밋을 제외한 뒤', () => {
+  const backlogState = {
+    ...state,
+    backlogShas: new Set(['k']),
+  };
+
+  it('밀린 커밋의 메뉴는 제외', () => {
+    expect(getCommitMenu({ ...base, sha: 'k' }, backlogState)).toEqual({
+      exclude: 'exclude',
+    });
+  });
+
+  it('사유가 user 로 바뀌면 제외 표시와 제외 취소 메뉴, backlog 표시는 없다', () => {
+    // 서버가 backlog 행을 user 로 바꾸면 backlogShas 에서 빠지고 excluded 에 user 로 들어옴
+    const moved = {
+      ...state,
+      excluded: new Map<string, 'user'>([['k', 'user']]),
+    };
+    const commit = { ...base, sha: 'k' };
+
+    expect(getCommitMarkers(commit, moved)).toEqual([
+      { kind: 'excluded', reason: 'user' },
+    ]);
+    expect(getCommitMenu(commit, moved)).toEqual({ exclude: 'restore' });
+  });
+});
