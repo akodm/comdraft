@@ -89,6 +89,8 @@ export interface StudioDraft extends Omit<
   publishAuthor: PublishAuthor;
   // comlog 회차일 때 프로젝트의 공개 범위 (게시 창의 실효 공개 범위 안내용, 일반 글은 null)
   projectVisibility: ComlogVisibility | null;
+  // comlog 회차일 때 프로젝트 주소 조각 (게시한 회차의 공개 주소용, 일반 글은 null)
+  comlogProject: { id: string; slug: string } | null;
 }
 
 export interface PublishAuthor {
@@ -368,5 +370,6 @@ export const getStudioDraft = async (
         : null,
     publishAuthor,
     projectVisibility: project?.visibility ?? null,
+    comlogProject: project && { id: project.id, slug: project.slug },
   };
 };

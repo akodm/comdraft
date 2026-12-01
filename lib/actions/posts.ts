@@ -10,6 +10,7 @@ import {
   refreshProjectRepoPrivacy,
   setProjectAuthorIfUnset,
 } from '@/lib/comlog/store';
+import { getComlogEntryPath } from '@/lib/comlog/paths';
 import { db } from '@/lib/db';
 import { draft, post, type PostVisibility } from '@/lib/db/schema';
 import {
@@ -35,6 +36,7 @@ import {
 } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { createPostId } from '@/lib/posts/post-id';
+import { getPostPath } from '@/lib/posts/post-path';
 import { buildPostValues, parsePostVisibility } from '@/lib/posts/post-values';
 import { normalizeTags } from '@/lib/posts/tags';
 import type { DraftKind } from '@/lib/studio/options';
@@ -52,6 +54,8 @@ export type PublishDraftResult =
       // 게시하면서 저장한 제목 (화면의 사이드바 제목을 맞추는 데 사용)
       title: string;
       visibility: PostVisibility;
+      // 게시된 글의 로케일 없는 공개 주소 (일반 글은 /posts/..., 회차는 /comlog/.../...)
+      path: string;
     }
   // 아직 채우지 않은 빈칸이 남아 있음
   | { status: 'has_blanks'; count: number }
@@ -216,6 +220,10 @@ export async function publishDraft(
         slug: published.slug,
         title,
         visibility: published.visibility,
+        // 회차는 프로젝트 주소 아래 (위에서 프로젝트가 있음을 확인함)
+        path: project
+          ? getComlogEntryPath(project, published)
+          : getPostPath(published),
       };
     },
   );
