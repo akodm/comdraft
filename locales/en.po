@@ -818,10 +818,6 @@ msgstr "You can select up to {MAX_GENERATION_COMMITS} commits at a time."
 msgid "게시글"
 msgstr "Posts"
 
-#: components/shared/locale-switcher.tsx:19
-msgid "언어 선택"
-msgstr "Choose language"
-
 #: components/studio/draft-editor.tsx:750
 msgid "커밋을 선택하거나 코드를 직접 넣고 작성 요청을 보내면<0/>이곳에 초안이 만들어집니다."
 msgstr "Select commits or enter code directly and send a request,<0/>and your draft will appear here."
@@ -2263,6 +2259,7 @@ msgid "이 부분은 자세한 설명이 필요합니다"
 msgstr "This part needs a detailed explanation"
 
 #: components/studio/comlog-project-editor.tsx:492
+#: components/studio/studio-workspace.tsx:243
 msgid "프리셋에 프로젝트 개요와 목적을 적어 두면 회차 품질이 좋아져요. 저장소 설정의 자동 초안 프리셋에서 적을 수 있습니다."
 msgstr "Adding the project overview and purpose to the preset improves entry quality. You can write it in the auto draft preset in the repository settings."
 
