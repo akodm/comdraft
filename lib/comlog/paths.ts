@@ -23,6 +23,18 @@ const joinSegment = ({ id, slug }: PathTarget) =>
 const entrySegment = (entry: PathTarget) =>
   getPostPath(entry).slice('/posts/'.length);
 
+/**
+ * 작성자 본인이 쓰는 프로젝트 바로가기 주소 (대시보드 카드)
+ * - 작성자는 비공개 프로젝트도 볼 수 있으므로 공개 범위는 보지 않음
+ * - comlog 를 켠 적이 없거나, 꺼져 있거나, 관리자가 숨긴 프로젝트는 작성자에게도 404 라 null
+ */
+export const getOwnerComlogPath = (
+  project: (PathTarget & { enabled: boolean; bannedAt: Date | null }) | null,
+): string | null =>
+  project && project.enabled && project.bannedAt === null
+    ? getComlogProjectPath(project)
+    : null;
+
 /** 프로젝트 페이지의 로케일 없는 주소. slug 가 비면 ID 만 쓴다. */
 export const getComlogProjectPath = (project: PathTarget): string =>
   `${COMLOG_PATH}/${joinSegment(project)}`;
