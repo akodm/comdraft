@@ -49,4 +49,8 @@ describe('buildInitialProject', () => {
     expect(project.name).toBe('My-Repo');
     expect(project.slug).toBe('my-repo');
   });
+
+  it('처음 켜면 비공개로 시작함 (소개를 다듬고 직접 공개하도록)', () => {
+    expect(buildInitialProject(snapshot()).visibility).toBe('private');
+  });
 });
