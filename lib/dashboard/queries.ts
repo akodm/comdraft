@@ -1,7 +1,9 @@
 import 'server-only';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
+import { getOwnerComlogPath } from '@/lib/comlog/paths';
 import {
+  comlogProject,
   draft,
   githubInstallation,
   githubRepository,
@@ -24,6 +26,8 @@ export interface DashboardRepository {
   license: string | null;
   // 이 저장소에 만든 초안 수
   draftCount: number;
+  // 내 comlog 프로젝트 페이지 주소 (comlog 를 켜지 않았거나 꺼져 있거나 숨겨졌으면 null)
+  comlogPath: string | null;
 }
 
 export interface DashboardRepositoryPage {
@@ -98,6 +102,10 @@ export const getDashboardRepositoryPage = async (
       accountType: githubInstallation.accountType,
       branch: userRepository.branch,
       updatedAt: userRepository.updatedAt,
+      comlogId: comlogProject.id,
+      comlogSlug: comlogProject.slug,
+      comlogEnabled: comlogProject.enabled,
+      comlogBannedAt: comlogProject.bannedAt,
       draftCount: db.$count(
         draft,
         and(
@@ -114,6 +122,13 @@ export const getDashboardRepositoryPage = async (
     .innerJoin(
       githubInstallation,
       eq(githubRepository.installationId, githubInstallation.id),
+    )
+    .leftJoin(
+      comlogProject,
+      and(
+        eq(comlogProject.userId, userRepository.userId),
+        eq(comlogProject.repositoryId, userRepository.repositoryId),
+      ),
     )
     .where(
       and(
@@ -141,6 +156,18 @@ export const getDashboardRepositoryPage = async (
       branch: row.branch,
       license: row.license,
       draftCount: row.draftCount,
+      comlogPath: getOwnerComlogPath(
+        row.comlogId === null ||
+          row.comlogSlug === null ||
+          row.comlogEnabled === null
+          ? null
+          : {
+              id: row.comlogId,
+              slug: row.comlogSlug,
+              enabled: row.comlogEnabled,
+              bannedAt: row.comlogBannedAt,
+            },
+      ),
     })),
     nextCursor:
       rows.length > DASHBOARD_PAGE_SIZE && last

@@ -401,8 +401,9 @@ const ComlogProjectEditor = ({ data }: ComlogProjectEditorProps) => {
   const [problem, setProblem] = useState<ComlogFormProblem | null>(null);
   const [notice, setNotice] = useState<SaveNotice>(null);
   const [isPending, startTransition] = useTransition();
-  const canOpenPublicPage =
-    project.enabled && !project.isHidden && project.visibility !== 'private';
+  // 작성자는 비공개 프로젝트 페이지도 볼 수 있으므로 공개 범위와 상관없이 바로가기를 둠
+  // (꺼져 있거나 관리자가 숨긴 프로젝트는 작성자에게도 404 라 숨김)
+  const canOpenProjectPage = project.enabled && !project.isHidden;
 
   const update = (patch: Partial<ComlogProjectForm>) => {
     setForm((previous) => ({ ...previous, ...patch }));
@@ -452,16 +453,23 @@ const ComlogProjectEditor = ({ data }: ComlogProjectEditorProps) => {
           <h1 className="text-[20px] leading-[normal] font-bold tracking-[-0.3px] text-ink">
             <Trans>프로젝트 소개</Trans>
           </h1>
-          {canOpenPublicPage && (
-            <LocalizedAnchor
-              href={getComlogProjectPath(project)}
-              target="_blank"
-              rel="noreferrer"
-              className={`h-8 text-[12px] leading-[normal] font-medium ${OUTLINE_BUTTON_CLASS}`}
-            >
-              <Trans>공개 페이지 보기</Trans>
-              <ExternalLink aria-hidden size={14} strokeWidth={2.25} />
-            </LocalizedAnchor>
+          {canOpenProjectPage && (
+            <div className="flex items-center gap-2">
+              {project.visibility === 'private' && (
+                <span className="text-[12px] leading-[normal] text-ink-faint">
+                  <Trans>비공개 · 나만 볼 수 있어요</Trans>
+                </span>
+              )}
+              <LocalizedAnchor
+                href={getComlogProjectPath(project)}
+                target="_blank"
+                rel="noreferrer"
+                className={`h-8 text-[12px] leading-[normal] font-medium ${OUTLINE_BUTTON_CLASS}`}
+              >
+                <Trans>내 comlog 보기</Trans>
+                <ExternalLink aria-hidden size={14} strokeWidth={2.25} />
+              </LocalizedAnchor>
+            </div>
           )}
         </header>
 

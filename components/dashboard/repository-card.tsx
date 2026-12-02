@@ -28,6 +28,7 @@ const RepositoryCard = ({ repository }: RepositoryCardProps) => {
     license,
     draftCount,
     id,
+    comlogPath,
   } = repository;
   const hasDrafts = draftCount > 0;
 
@@ -106,18 +107,29 @@ const RepositoryCard = ({ repository }: RepositoryCardProps) => {
           />
           <Plural value={draftCount} other="초안 #개" />
         </p>
-        <LocalizedLink
-          href={`/dashboard/repositories/${id}/drafts`}
-          className="flex items-center gap-2 text-[12px] leading-[normal] font-medium whitespace-nowrap text-brand"
-        >
-          <Trans>초안 보기</Trans>
-          <Image
-            src="/images/dashboard/arrow-right.svg"
-            alt=""
-            width={15}
-            height={15}
-          />
-        </LocalizedLink>
+        <div className="flex items-center gap-4">
+          {/* 내 comlog 프로젝트 페이지 바로가기 (비공개여도 작성자는 볼 수 있음) */}
+          {comlogPath && (
+            <LocalizedLink
+              href={comlogPath}
+              className="text-[12px] leading-[normal] font-medium whitespace-nowrap text-ink-muted hover:text-ink"
+            >
+              <Trans>comlog 보기</Trans>
+            </LocalizedLink>
+          )}
+          <LocalizedLink
+            href={`/dashboard/repositories/${id}/drafts`}
+            className="flex items-center gap-2 text-[12px] leading-[normal] font-medium whitespace-nowrap text-brand"
+          >
+            <Trans>초안 보기</Trans>
+            <Image
+              src="/images/dashboard/arrow-right.svg"
+              alt=""
+              width={15}
+              height={15}
+            />
+          </LocalizedLink>
+        </div>
       </div>
     </article>
   );

@@ -6,6 +6,7 @@ import {
   ProjectStatusBadge,
   UnlistedBadge,
 } from '@/components/comlog/project-badges';
+import GithubIcon from '@/components/shared/github-icon';
 import type { ComlogProjectView } from '@/lib/comlog/queries';
 
 interface ProjectIntroProps {
@@ -104,12 +105,7 @@ const ProjectIntro = ({ project, isOwner }: ProjectIntroProps) => {
               aria-label={t`${name} GitHub 저장소`}
               className={LINK_CLASS}
             >
-              <Image
-                src="/images/main/github-16.svg"
-                alt=""
-                width={16}
-                height={16}
-              />
+              <GithubIcon className="size-4" />
               GitHub
             </a>
           )}

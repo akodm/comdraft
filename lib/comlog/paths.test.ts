@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getComlogEntryPath,
   getComlogProjectPath,
+  getOwnerComlogPath,
   getEncodedComlogEntryPath,
   getEncodedComlogProjectPath,
   parseComlogEntryParam,
@@ -107,5 +108,28 @@ describe('parseComlogProjectParam / parseComlogEntryParam', () => {
   it('잘못된 퍼센트 인코딩이면 null', () => {
     expect(parseComlogProjectParam(`%E0%A4%A-${PROJECT_ID}`)).toBeNull();
     expect(parseComlogEntryParam(`%E0%A4%A-${POST_ID}`)).toBeNull();
+  });
+});
+
+describe('getOwnerComlogPath', () => {
+  const project = {
+    id: '11111111-2222-3333-4444-555555555555',
+    slug: 'my-app',
+  };
+
+  it('켜져 있고 숨겨지지 않았으면 공개 범위와 상관없이 프로젝트 주소', () => {
+    expect(
+      getOwnerComlogPath({ ...project, enabled: true, bannedAt: null }),
+    ).toBe(getComlogProjectPath(project));
+  });
+
+  it('comlog 를 켠 적이 없거나 꺼져 있거나 숨겨졌으면 null (작성자에게도 404 라서)', () => {
+    expect(getOwnerComlogPath(null)).toBeNull();
+    expect(
+      getOwnerComlogPath({ ...project, enabled: false, bannedAt: null }),
+    ).toBeNull();
+    expect(
+      getOwnerComlogPath({ ...project, enabled: true, bannedAt: new Date() }),
+    ).toBeNull();
   });
 });

@@ -20,8 +20,10 @@ export const buildInitialProject = (
   snapshot: RepoSnapshot,
 ): Pick<
   ComlogProjectRow,
-  'name' | 'slug' | 'intro' | 'demoUrl' | 'techStack'
+  'name' | 'slug' | 'intro' | 'demoUrl' | 'techStack' | 'visibility'
 > => ({
+  // 저장소 정보로 채운 소개를 다듬기 전에는 남에게 보이지 않게 비공개로 시작 (공개는 사용자가 직접)
+  visibility: 'private',
   name: snapshot.name,
   slug: createPostSlug(snapshot.name),
   intro: snapshot.description ?? '',
