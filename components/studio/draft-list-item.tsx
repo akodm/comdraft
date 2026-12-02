@@ -3,12 +3,34 @@
 import { useId, useState } from 'react';
 import Image from 'next/image';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { ScrollText } from 'lucide-react';
 import ConfirmDialog from '@/components/shared/confirm-dialog';
 import LocalizedLink from '@/components/shared/localized-link';
 import { getDraftStatusLabel } from '@/components/studio/draft-status';
 import { ICON_BUTTON_CLASS } from '@/components/studio/studio-styles';
+import type { DraftPublishState } from '@/components/studio/publish-state';
 import { useDropdown } from '@/hooks/use-dropdown';
+import type { DraftStatus } from '@/lib/db/schema';
 import type { StudioDraftSummary } from '@/lib/studio/queries';
+
+// 화면에서 바뀐 게시 상태를 목록 항목에 반영 (초안 목록·회차 칸 공통)
+export const getDisplayedDraft = (
+  draft: StudioDraftSummary,
+  publishOverride: DraftPublishState | undefined,
+  statusOverride: DraftStatus | undefined,
+): StudioDraftSummary => {
+  if (!publishOverride && !statusOverride) {
+    return draft;
+  }
+
+  return {
+    ...draft,
+    status: statusOverride ?? publishOverride?.status ?? draft.status,
+    visibility: publishOverride
+      ? (publishOverride.post?.visibility ?? null)
+      : draft.visibility,
+  };
+};
 
 interface DraftItemMenuProps {
   title: string;
@@ -90,18 +112,25 @@ interface DraftListItemProps {
   href: string;
   isActive: boolean;
   onDelete: () => void;
+  // 상태 앞에 붙일 날짜 (회차 목록)
+  date?: string;
+  // 함께 만든 짝 회차로 가는 주소 (일반 초안에만)
+  pairedHref?: string | null;
 }
 
-// 초안 목록 한 항목: 제목/상태 링크 + 더보기 메뉴 (링크 안에 버튼을 둘 수 없어 겹쳐 배치)
+// 초안 목록 한 항목: 제목/상태 링크 + 더보기 메뉴·짝 회차 링크 (링크 안에 링크·버튼을 둘 수 없어 겹쳐 배치)
 const DraftListItem = ({
   draft,
   title,
   href,
   isActive,
   onDelete,
+  date,
+  pairedHref,
 }: DraftListItemProps) => {
   const { t, i18n } = useLingui();
   const [isConfirming, setIsConfirming] = useState(false);
+  const label = title || t`제목 없는 초안`;
   // 게시글이 있는 초안(게시·임시 라벨)은 지우면 게시글도 함께 사라짐
   const isPublished = draft.visibility !== null;
 
@@ -123,7 +152,10 @@ const DraftListItem = ({
         >
           {title || <Trans>제목 없는 초안</Trans>}
         </span>
-        <span className="text-[11px] leading-[1.5] text-ink-faint">
+        <span
+          className={`text-[11px] leading-[1.5] text-ink-faint ${pairedHref ? 'pr-12' : ''}`}
+        >
+          {date && <span className="font-mono">{date} · </span>}
           {i18n._(getDraftStatusLabel(draft.status, draft.visibility))}
           {draft.isAwaitingInput && (
             <span className="text-brand">
@@ -134,6 +166,16 @@ const DraftListItem = ({
         </span>
       </LocalizedLink>
       <DraftItemMenu title={title} onDelete={() => setIsConfirming(true)} />
+      {pairedHref && (
+        <LocalizedLink
+          href={pairedHref}
+          aria-label={t`${label} 과 함께 만든 회차 열기`}
+          className="absolute right-3 bottom-3 flex items-center gap-1 rounded px-1 py-0.5 text-[11px] leading-[normal] text-ink-faint hover:bg-line/60 hover:text-ink"
+        >
+          <ScrollText aria-hidden size={12} strokeWidth={2.25} />
+          <Trans>회차</Trans>
+        </LocalizedLink>
+      )}
       {isConfirming && (
         <ConfirmDialog
           title={t`이 초안을 삭제할까요?`}

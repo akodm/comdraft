@@ -7,6 +7,7 @@ import { useLingui } from '@lingui/react/macro';
 import {
   Bot,
   FileText,
+  FolderGit2,
   LayoutDashboard,
   type LucideIcon,
   Power,
@@ -27,6 +28,7 @@ const MENU_ITEMS: AdminMenuItem[] = [
   { sub: '', label: msg`대시보드`, icon: LayoutDashboard },
   { sub: 'users', label: msg`사용자`, icon: Users },
   { sub: 'posts', label: msg`게시글`, icon: FileText },
+  { sub: 'comlog', label: msg`comlog`, icon: FolderGit2 },
   { sub: 'prompts', label: msg`프롬프트 내역`, icon: ScrollText },
   { sub: 'ai-prompts', label: msg`AI 프롬프트`, icon: Bot },
   { sub: 'ai-control', label: msg`AI 제어`, icon: Power },

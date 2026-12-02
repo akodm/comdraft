@@ -17,8 +17,15 @@ builder.where = (condition: SQL) => {
 };
 builder.limit = async () => [];
 vi.mock('@/lib/db', () => ({ db: builder }));
+// 실패한 회차의 밀린 커밋 반영은 backlog.test.ts 에서 다룸
+vi.mock('@/lib/comlog/backlog', () => ({
+  syncFailedComlogBacklog: vi.fn(),
+}));
+vi.mock('@/lib/observability/report-error', () => ({ reportError: vi.fn() }));
 
 const jobs = await import('@/lib/generation/jobs');
+const { syncFailedComlogBacklog } = await import('@/lib/comlog/backlog');
+const { reportError } = await import('@/lib/observability/report-error');
 const toSql = (condition: SQL) => new PgDialect().sqlToQuery(condition).sql;
 
 describe('visibleToUser', () => {
@@ -126,6 +133,14 @@ describe('reserveGenerationSlot', () => {
     );
   });
 
+  it('자리를 여러 개 요청하면 그 수만큼 남아야 함', async () => {
+    const { tx } = setupTx([1, 0]);
+
+    await expect(
+      jobs.reserveGenerationSlot(tx as never, 'u1', 2),
+    ).resolves.toBe('too_many_active');
+  });
+
   it('시간당 요청 수가 한도면 rate_limited', async () => {
     const { tx } = setupTx([0, 20]);
 
@@ -178,12 +193,12 @@ describe('isTriggerDuplicateConflict', () => {
   it('트리거 SHA 유일 인덱스 충돌만 true (cause 도 확인)', () => {
     expect(
       jobs.isTriggerDuplicateConflict(
-        violation('draft_prompt_user_trigger_unique'),
+        violation('draft_prompt_user_trigger_kind_unique'),
       ),
     ).toBe(true);
     expect(
       jobs.isTriggerDuplicateConflict({
-        cause: violation('draft_prompt_user_trigger_unique'),
+        cause: violation('draft_prompt_user_trigger_kind_unique'),
       }),
     ).toBe(true);
     expect(
@@ -192,5 +207,27 @@ describe('isTriggerDuplicateConflict', () => {
       ),
     ).toBe(false);
     expect(jobs.isTriggerDuplicateConflict(null)).toBe(false);
+  });
+});
+
+describe('applyPendingDraftJobs', () => {
+  it('밀린 커밋 반영이 실패해도 던지지 않고 보고만 한다', async () => {
+    const error = new Error('sync failed');
+    vi.mocked(syncFailedComlogBacklog).mockRejectedValueOnce(error);
+    // 반영할 완료 작업이 없도록 orderBy 가 빈 목록을 돌려줌
+    try {
+      builder.orderBy = async () => [];
+
+      await expect(
+        jobs.applyPendingDraftJobs('u1', 'r1'),
+      ).resolves.toBeUndefined();
+      expect(reportError).toHaveBeenCalledWith(
+        error,
+        'generation.sync-comlog-backlog',
+        { repositoryId: 'r1' },
+      );
+    } finally {
+      builder.orderBy = () => builder;
+    }
   });
 });

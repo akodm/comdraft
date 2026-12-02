@@ -13,6 +13,13 @@ export const POSTS_TITLE = msg`개발 블로그 게시글`;
 
 export const POSTS_DESCRIPTION = msg`comdraft 로 작성한 기술 개발 블로그 글을 최신순으로 모았습니다. 실제 커밋과 코드 변경을 바탕으로 쓴 개발 경험을 읽어 보세요.`;
 
+// comlog 목록 (화면 제목 아래 한 줄 설명은 COMLOG_TAGLINE, en 은 "Build logs from real commits")
+export const COMLOG_TAGLINE = msg`프로젝트 제작기`;
+
+export const COMLOG_TITLE = msg`comlog 프로젝트 제작기`;
+
+export const COMLOG_DESCRIPTION = msg`실제 커밋을 바탕으로 기록한 프로젝트 제작 과정을 모았습니다. 프로젝트마다 작업 기록을 최근 순으로 읽어 보세요.`;
+
 // 오픈그래프 이미지의 한 줄 소개와 기능 요약
 export const OG_TAGLINE = msg`커밋으로 쓰는 AI 기술 블로그 초안`;
 

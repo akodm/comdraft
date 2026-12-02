@@ -1,7 +1,9 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import {
   clampSidebarWidth,
+  getSidebarCollapsedStorageKey,
   getSidebarWidthStorageKey,
+  parseStoredSidebarCollapsed,
   parseStoredSidebarWidth,
   SIDEBAR_WIDTH,
   type SidebarWidthKey,
@@ -66,4 +68,43 @@ export const useSidebarWidth = (key: SidebarWidthKey) => {
   );
 
   return { width: draft ?? stored, preview, commit };
+};
+
+const readStoredCollapsed = (key: SidebarWidthKey) => {
+  try {
+    return parseStoredSidebarCollapsed(
+      window.localStorage.getItem(getSidebarCollapsedStorageKey(key)),
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * 사이드바 접힘 상태 (브라우저 저장소에 사이드바별로 보관, PC 에서만 의미 있음)
+ * - 서버 렌더와 첫 화면은 펼침, 이후 저장값으로 바뀜
+ */
+export const useSidebarCollapsed = (key: SidebarWidthKey) => {
+  const collapsed = useSyncExternalStore(
+    subscribe,
+    () => readStoredCollapsed(key),
+    () => false,
+  );
+
+  const setCollapsed = useCallback(
+    (next: boolean) => {
+      try {
+        window.localStorage.setItem(
+          getSidebarCollapsedStorageKey(key),
+          next ? '1' : '0',
+        );
+      } catch {
+        // 사생활 보호 모드 등에서 저장소가 막히면 접힘을 바꾸지 못함 (펼친 채로 둠)
+      }
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+    },
+    [key],
+  );
+
+  return { collapsed, setCollapsed };
 };

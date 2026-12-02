@@ -4,6 +4,7 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
 import { db } from '@/lib/db';
 import { draft, post, user, type PostVisibility } from '@/lib/db/schema';
+import { regularPostCondition } from '@/lib/posts/kind';
 import { resolvePostAuthor, type PostAuthor } from '@/lib/posts/author-display';
 import type { Locale } from '@/lib/i18n/config';
 import {
@@ -57,7 +58,7 @@ export const getPublishedPost = cache(
       })
       .from(post)
       .innerJoin(user, eq(post.userId, user.id))
-      .where(eq(post.id, id))
+      .where(and(eq(post.id, id), regularPostCondition()))
       .limit(1);
 
     if (!row) return null;
@@ -94,6 +95,16 @@ export const getPublishedPost = cache(
   },
 );
 
+/**
+ * 게시글 본문의 첫 번째 이미지 주소 (게시 때 공개 버킷 주소로 정리됨, 없으면 null)
+ * - 본문 전체를 가져오지 않고 DB 에서 첫 이미지 주소만 뽑음 (인용구 등 안쪽 이미지도 본문 순서대로)
+ * - 게시글 목록과 comlog 회차 목록이 같은 규칙을 씀
+ */
+export const firstImageSrc = () =>
+  sql<
+    string | null
+  >`nullif(jsonb_path_query_first(${post.content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`;
+
 export interface PostListItem {
   id: string;
   slug: string;
@@ -120,6 +131,7 @@ export const getPostListPage = async (
   filters: PostListFilters,
 ): Promise<PostListPage> => {
   const where = and(
+    regularPostCondition(),
     eq(post.visibility, 'public'),
     // 임시 조치된 글은 목록에서 뺌
     isNull(post.bannedAt),
@@ -133,9 +145,7 @@ export const getPostListPage = async (
         slug: post.slug,
         title: post.title,
         excerpt: post.excerpt,
-        thumbnailUrl: sql<
-          string | null
-        >`nullif(jsonb_path_query_first(${post.content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`,
+        thumbnailUrl: firstImageSrc(),
       })
       .from(post)
       .where(where)
@@ -165,7 +175,13 @@ export const listPublicPostPaths = async (): Promise<
       })
       .from(post)
       // 임시 조치된 글은 사이트맵에서 뺌
-      .where(and(eq(post.visibility, 'public'), isNull(post.bannedAt)))
+      .where(
+        and(
+          regularPostCondition(),
+          eq(post.visibility, 'public'),
+          isNull(post.bannedAt),
+        ),
+      )
       .orderBy(desc(post.publishedAt), desc(post.id))
   );
 };

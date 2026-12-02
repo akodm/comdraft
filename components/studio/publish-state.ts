@@ -1,4 +1,6 @@
+import { effectiveVisibility, type ComlogVisibility } from '@/lib/comlog/rules';
 import type { DraftStatus, PostVisibility } from '@/lib/db/schema';
+import type { DraftKind } from '@/lib/studio/options';
 
 // 초안의 게시 상태 (게시글이 있으면 post 가 있음)
 export interface DraftPublishState {
@@ -33,4 +35,33 @@ export const resolvePublishState = (
   const state = publishOverride ?? base;
 
   return { ...state, status: statusOverride ?? state.status };
+};
+
+/** 게시 창에서 고를 수 있는 공개 범위: 비공개는 comlog 회차만 */
+export const getVisibilityChoices = (kind: DraftKind): PostVisibility[] =>
+  kind === 'comlog'
+    ? ['public', 'unlisted', 'private']
+    : ['public', 'unlisted'];
+
+export type VisibilityNotice = 'project_unlisted' | 'project_private';
+
+/**
+ * 프로젝트가 고른 공개 범위보다 좁아 실제로는 더 좁게 보일 때의 안내 종류
+ * - 실효 공개 범위(더 좁은 쪽)가 고른 값과 다를 때만 안내
+ */
+export const getVisibilityNotice = (
+  projectVisibility: ComlogVisibility | null,
+  entryVisibility: PostVisibility,
+): VisibilityNotice | null => {
+  if (!projectVisibility) {
+    return null;
+  }
+
+  const effective = effectiveVisibility(projectVisibility, entryVisibility);
+
+  if (effective === entryVisibility) {
+    return null;
+  }
+
+  return effective === 'private' ? 'project_private' : 'project_unlisted';
 };

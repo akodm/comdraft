@@ -1,7 +1,8 @@
 import {
   LENGTHS,
-  POST_TYPES,
+  SELECTABLE_POST_TYPES,
   TONES,
+  type DraftKind,
   type Length,
   type PostType,
   type PromptOptions,
@@ -16,6 +17,8 @@ export interface TriggerOptions {
   tone?: Tone;
   postType?: PostType;
   length?: Length;
+  // 만들 초안 종류 단어 (post·log). 둘 다 없으면 둘 다 false
+  targets: { post: boolean; log: boolean };
 }
 
 // 단어가 목록에 있으면 해당 값, 없으면 undefined
@@ -35,13 +38,16 @@ export function parseTrigger(message: string): TriggerOptions | null {
   // 태그 바로 뒤는 줄 끝이거나 공백/탭이어야 함
   if (rest !== '' && !/^[ \t]/.test(rest)) return null;
 
-  const options: TriggerOptions = {};
+  const options: TriggerOptions = { targets: { post: false, log: false } };
   for (const token of rest.split(/\s+/)) {
     const word = token.toLowerCase();
     if (!word) continue;
 
+    if (word === 'post') options.targets.post = true;
+    else if (word === 'log') options.targets.log = true;
+
     const tone = pickValue(TONES, word);
-    const postType = pickValue(POST_TYPES, word);
+    const postType = pickValue(SELECTABLE_POST_TYPES, word);
     const length = pickValue(LENGTHS, word);
     // 같은 종류는 먼저 나온 값 유지
     if (tone && options.tone === undefined) options.tone = tone;
@@ -55,7 +61,7 @@ export function parseTrigger(message: string): TriggerOptions | null {
 // 기본 옵션 위에 트리거에서 지정된 값만 덮어쓴 새 객체 (필수 블록·모델은 그대로)
 export function mergeTriggerOptions(
   base: PromptOptions,
-  trigger: TriggerOptions,
+  trigger: Omit<TriggerOptions, 'targets'>,
 ): PromptOptions {
   return {
     ...base,
@@ -63,4 +69,32 @@ export function mergeTriggerOptions(
     postType: trigger.postType ?? base.postType,
     length: trigger.length ?? base.length,
   };
+}
+
+// 트리거 단어와 저장소의 comlog 사용 여부로 만들 초안 종류를 정함 (순서 고정: post, comlog)
+// - comlog 꺼짐: 단어와 무관하게 일반 글 하나
+// - comlog 켜짐: 단어 없음·log 만 → 회차, post 만 → 글, 둘 다 → 둘 다
+export function resolveTriggerKinds(
+  comlogEnabled: boolean,
+  targets: TriggerOptions['targets'],
+): DraftKind[] {
+  if (!comlogEnabled) return ['post'];
+  if (!targets.post) return ['comlog'];
+  return targets.log ? ['post', 'comlog'] : ['post'];
+}
+
+/**
+ * 묶음에서 건너뛸 "사용됨" 커밋을 셀 범위 (설계 §8.1)
+ * - post_trigger: 일반 글 자동 초안 작업에 쓴 커밋 (지금 규칙)
+ * - comlog: 회차 작업에 쓴 커밋 (트리거든 스튜디오 직접이든)
+ * - both: 둘의 합 (post log 는 같은 묶음으로 두 작업을 만듦)
+ */
+export type ConsumedScope = 'post_trigger' | 'comlog' | 'both';
+
+// 트리거가 만들 초안 종류 → 사용됨 범위
+export function consumedScopeFor(kinds: readonly DraftKind[]): ConsumedScope {
+  const post = kinds.includes('post');
+  const comlog = kinds.includes('comlog');
+  if (post && comlog) return 'both';
+  return comlog ? 'comlog' : 'post_trigger';
 }

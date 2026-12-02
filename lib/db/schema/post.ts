@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { comdraftSchema } from '@/lib/db/pg-schema';
 import type { Locale } from '@/lib/i18n/config';
+import type { DraftKind } from '@/lib/studio/options';
 import type { AuthorDisplayMode } from '@/lib/posts/author-display';
 import { user } from '@/lib/db/schema/auth';
 import { draft } from '@/lib/db/schema/draft';
@@ -22,9 +23,13 @@ import { draft } from '@/lib/db/schema/draft';
  *   → 문제 있는 글은 검수가 임시 조치(banned_at)해 공개 화면에서 내용을 숨김
  */
 
-// 게시글 공개 범위 ('공개' | '일부 공개')
-export const POST_VISIBILITIES = ['public', 'unlisted'] as const;
+// 게시글 공개 범위 ('공개' | '일부 공개' | '비공개', 비공개는 comlog 종류에만 허용)
+export const POST_VISIBILITIES = ['public', 'unlisted', 'private'] as const;
 export type PostVisibility = (typeof POST_VISIBILITIES)[number];
+
+// 일반 게시글 게시 창과 서버 검증이 받는 공개 범위 (private 제외)
+export const REGULAR_POST_VISIBILITIES = ['public', 'unlisted'] as const;
+export type RegularPostVisibility = (typeof REGULAR_POST_VISIBILITIES)[number];
 
 export const post = comdraftSchema.table(
   'post',
@@ -46,6 +51,8 @@ export const post = comdraftSchema.table(
     // 정리를 거친 본문 스냅샷 (Tiptap 문서)
     content: jsonb('content').notNull(),
     visibility: text('visibility').$type<PostVisibility>().notNull(),
+    // 글 종류 (게시할 때 초안의 종류를 복사)
+    kind: text('kind').$type<DraftKind>().default('post').notNull(),
     // 게시할 때의 화면 언어 (대표 주소 언어, lib/i18n/config.ts 의 LOCALES)
     locale: text('locale').$type<Locale>().notNull(),
     // 기술 태그 (게시할 때 초안 태그를 복사, 나중 목록 필터와 SEO 용으로 지금은 수집만)
@@ -82,8 +89,14 @@ export const post = comdraftSchema.table(
     index('post_tags_idx').using('gin', table.tags),
     check(
       'post_visibility_check',
-      sql`${table.visibility} in ('public', 'unlisted')`,
+      sql`${table.visibility} in ('public', 'unlisted', 'private')`,
     ),
+    // 비공개는 comlog 회차에만 허용
+    check(
+      'post_private_kind_check',
+      sql`${table.visibility} <> 'private' or ${table.kind} = 'comlog'`,
+    ),
+    check('post_kind_check', sql`${table.kind} in ('post', 'comlog')`),
     check('post_locale_check', sql`${table.locale} in ('ko', 'en')`),
     check(
       'post_author_display_check',

@@ -20,6 +20,7 @@ import PromptEditor, {
   type PromptEditorHandle,
 } from '@/components/studio/prompt-editor';
 import { useStudio } from '@/components/studio/studio-context';
+import StudioMobileNav from '@/components/studio/studio-mobile-nav';
 import {
   BRAND_BUTTON_CLASS,
   ICON_BUTTON_CLASS,
@@ -40,8 +41,9 @@ import {
   MAX_GENERATION_PROMPT_LENGTH,
 } from '@/lib/generation/limits';
 import { formatQuotaReset } from '@/lib/generation/quota-format';
+import { hasSelectionChanged } from '@/lib/studio/comlog-view';
 import { shortSha, stripCommitType } from '@/lib/studio/draft-content';
-import type { PromptOptions } from '@/lib/studio/options';
+import type { DraftKind, PromptOptions } from '@/lib/studio/options';
 import { reportError } from '@/lib/observability/report-error';
 
 // 작성 요청 영역에 바로 보이는 선택한 커밋 수 (나머지는 +N 으로 표시)
@@ -92,6 +94,13 @@ export const NOTICE_MESSAGES: Record<Notice, MessageDescriptor> = {
   user_banned: GENERATION_ERROR_MESSAGES.user_banned,
   error: msg`작성 요청을 보내지 못했습니다. 다시 시도해주세요.`,
 };
+
+// 커밋 내역에 아직 불러오지 않은 커밋 (오래된 회차의 반영 커밋 등, 제목을 모름)
+const UnloadedCommitLabel = () => (
+  <span className="text-ink-faint">
+    <Trans>커밋 내역에 아직 불러오지 않은 커밋</Trans>
+  </span>
+);
 
 // 커밋 선택 버튼 + 선택한 커밋 목록 팝오버 (개별 해제, 모두 해제)
 const SelectedCommitsMenu = () => {
@@ -156,7 +165,7 @@ const SelectedCommitsMenu = () => {
                       {sha}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-ink-muted">
-                      {commit.subject}
+                      {commit.subject ?? <UnloadedCommitLabel />}
                     </span>
                     <button
                       ref={index === 0 ? firstItemRef : undefined}
@@ -231,7 +240,11 @@ const SelectedCommitsSummary = () => {
             {shortSha(commit.sha)}
           </span>
           <span className="truncate text-ink-muted">
-            {stripCommitType(commit.subject)}
+            {commit.subject === null ? (
+              <UnloadedCommitLabel />
+            ) : (
+              stripCommitType(commit.subject)
+            )}
           </span>
         </li>
       ))}
@@ -252,6 +265,10 @@ const SelectedCommitsSummary = () => {
 interface PromptComposerProps {
   // null 이면 새 초안 (제출하면 초안을 만들고 해당 초안 화면으로 이동)
   draftId: string | null;
+  // 초안 종류 (새 초안이면 만들 종류, 이미 있는 초안은 서버에 저장된 종류가 이김)
+  draftKind: DraftKind;
+  // 이 초안의 최근 완료 작업이 쓴 커밋 (회차는 고른 커밋이 달라지면 보내기 문구가 바뀜)
+  appliedShas: string[];
   options: PromptOptions;
   // 새 초안과 함께 저장할 참고 링크 (저장된 초안은 링크를 바로 저장하므로 빈 배열)
   pendingReferenceUrls: string[];
@@ -276,6 +293,8 @@ interface PromptComposerProps {
  */
 const PromptComposer = ({
   draftId,
+  draftKind,
+  appliedShas,
   options,
   pendingReferenceUrls,
   job,
@@ -291,11 +310,14 @@ const PromptComposer = ({
   const {
     repository,
     basePath,
+    selectedShas,
     selectedCommits,
-    setOpenPanel,
     codeInputs,
     rememberSentCodeInputs,
   } = useStudio();
+  // 회차에 반영한 커밋과 다르게 고르면 그 커밋으로 다시 작성 (보내는 경로는 같음)
+  const isReselected =
+    draftKind === 'comlog' && hasSelectionChanged(selectedShas, appliedShas);
   const [prompt, setPrompt] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [exhausted, setExhausted] = useState<QuotaExhaustedNotice | null>(null);
@@ -324,6 +346,7 @@ const PromptComposer = ({
           draftId,
           prompt,
           options,
+          draftKind,
           commitShas: selectedCommits.map(({ sha }) => sha),
           codeInputs: sentCodeInputs,
           referenceLinks: pendingReferenceUrls,
@@ -409,29 +432,7 @@ const PromptComposer = ({
   return (
     <div className="flex shrink-0 items-start gap-2">
       {/* 모바일: 사이드바 열기 버튼 */}
-      <div className="flex w-9 shrink-0 flex-col items-center gap-2 pc:hidden">
-        <button
-          type="button"
-          aria-label={t`초안 목록 열기`}
-          onClick={() => setOpenPanel('drafts')}
-          className={`size-9 ${ICON_BUTTON_CLASS}`}
-        >
-          <Image src="/images/studio/menu.svg" alt="" width={17} height={17} />
-        </button>
-        <button
-          type="button"
-          aria-label={t`커밋 내역 열기`}
-          onClick={() => setOpenPanel('commits')}
-          className={`size-9 ${ICON_BUTTON_CLASS}`}
-        >
-          <Image
-            src="/images/studio/git-commit-menu.svg"
-            alt=""
-            width={17}
-            height={17}
-          />
-        </button>
-      </div>
+      <StudioMobileNav className="w-9 flex-col items-center" />
       <form
         onSubmit={handleSubmit}
         aria-busy={isPending}
@@ -522,7 +523,11 @@ const PromptComposer = ({
                   width={16}
                   height={16}
                 />
-                <Trans>제출</Trans>
+                {isReselected ? (
+                  <Trans>고른 커밋으로 다시 작성</Trans>
+                ) : (
+                  <Trans>제출</Trans>
+                )}
               </>
             )}
           </button>

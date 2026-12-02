@@ -11,6 +11,8 @@ export interface PushEvent {
   forced: boolean;
   senderId: number;
   repositoryId: number;
+  // 저장소 공개 여부 (페이로드에 없거나 형식이 다르면 null → 갱신하지 않음)
+  repositoryPrivate: boolean | null;
   commits: Array<{ id: string; message: string }>;
 }
 
@@ -85,6 +87,8 @@ export function parsePushEvent(payload: unknown): PushEvent | null {
     forced,
     senderId: sender.id,
     repositoryId: repository.id,
+    repositoryPrivate:
+      typeof repository.private === 'boolean' ? repository.private : null,
     commits: parsed,
   };
 }

@@ -1,11 +1,17 @@
 import { after, type NextRequest } from 'next/server';
 import { recordUnexpectedFailure, runAutoDraft } from '@/lib/auto-draft/run';
-import { excludeCommits, findPushTargets } from '@/lib/auto-draft/store';
+import {
+  excludeCommits,
+  findPushTargets,
+  findRepositoryIdByGithubRepoId,
+} from '@/lib/auto-draft/store';
 import {
   parsePushEvent,
   planPushEvent,
   verifyWebhookSignature,
 } from '@/lib/auto-draft/webhook';
+import { syncFailedComlogBacklog } from '@/lib/comlog/backlog';
+import { refreshRepositoryPrivacy } from '@/lib/comlog/store';
 import { getGithubWebhookSecret } from '@/lib/github/env';
 import { flushReports, reportError } from '@/lib/observability/report-error';
 
@@ -14,6 +20,26 @@ const BRANCH_REF_PREFIX = 'refs/heads/';
 // 로그에는 오류 메시지만 남김 (오류 객체에 요청·커밋 정보가 딸려 있을 수 있음)
 const toErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/**
+ * 푸시 페이로드의 공개 여부로 등록된 저장소 행을 갱신 (comlog GitHub 링크 표시에 씀)
+ * - 추적 브랜치·푸시한 사람과 무관하게, 등록된 저장소일 때만
+ * - 실패해도 자동 초안 처리는 이어감
+ */
+const syncRepositoryPrivacy = async (
+  githubRepoId: number,
+  isPrivate: boolean | null,
+) => {
+  if (isPrivate === null) return;
+
+  try {
+    const repositoryId = await findRepositoryIdByGithubRepoId(githubRepoId);
+
+    if (repositoryId) await refreshRepositoryPrivacy(repositoryId, isPrivate);
+  } catch (error) {
+    reportError(error, 'github-webhook.repository-privacy', { githubRepoId });
+  }
+};
 
 // 자동 초안 실행은 응답 뒤에 이어지므로 넉넉한 시간을 줌
 export const maxDuration = 300;
@@ -55,6 +81,8 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'invalid_request' }, { status: 400 });
   }
 
+  await syncRepositoryPrivacy(event.repositoryId, event.repositoryPrivate);
+
   // 태그 등 브랜치가 아닌 ref 는 대상이 아님
   if (!event.ref.startsWith(BRANCH_REF_PREFIX)) {
     return Response.json({ status: 'ignored' });
@@ -65,6 +93,15 @@ export async function POST(request: NextRequest) {
   let scheduled = 0;
 
   for (const target of targets) {
+    // 이전에 실패한 회차 작업의 커밋을 먼저 밀린 커밋으로 반영 (실패해도 이번 푸시 처리는 이어감)
+    try {
+      await syncFailedComlogBacklog(target.userId, target.repositoryId);
+    } catch (error) {
+      reportError(error, 'github-webhook.sync-backlog', {
+        repositoryId: target.repositoryId,
+      });
+    }
+
     const plan = planPushEvent(event, {
       branch,
       githubAccountId: target.githubAccountId,
@@ -105,7 +142,9 @@ export async function POST(request: NextRequest) {
               reportError(recordError, 'auto-draft.record-failure', context);
             },
           );
+        } finally {
           // 응답 뒤 실행이라 함수가 멈추기 전에 전송을 마침
+          // (실행기가 삼키고 보고한 오류도 있음: 밀린 커밋 기록 실패, 실행기 시작 실패 등)
           await flushReports();
         }
       });

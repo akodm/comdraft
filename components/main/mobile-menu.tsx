@@ -7,6 +7,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import BrandLogo from '@/components/main/brand-logo';
 import LocalizedLink from '@/components/shared/localized-link';
 import { usePresence } from '@/hooks/use-presence';
+import { COMLOG_PATH } from '@/lib/comlog/paths';
 
 // PC 레이아웃 기준 (css/globals.css 의 --breakpoint-pc 와 같은 값)
 const PC_MEDIA_QUERY = '(min-width: 1320px)';
@@ -21,7 +22,7 @@ const FOCUSABLE_SELECTOR =
  * 모바일 헤더의 메뉴 버튼과 사이드 메뉴 (PC 레이아웃에서는 렌더링하지 않음)
  * - 배경 클릭, Escape, 페이지 이동, PC 폭으로 넓어지면 닫힘
  * - 열려 있는 동안 본문 스크롤을 막고 포커스를 메뉴 안에 가둠, 닫으면 메뉴 버튼으로 포커스 복귀
- * - 게시글: 게시글 목록으로 이동하며 메뉴를 닫음
+ * - 게시글·comlog: 각 목록으로 이동하며 메뉴를 닫음
  */
 const MobileMenu = () => {
   const { t } = useLingui();
@@ -34,6 +35,11 @@ const MobileMenu = () => {
   const [openedPath, setOpenedPath] = useState<string | null>(null);
   const isOpen = openedPath !== null && openedPath === pathname;
   const { isRendered, isClosing } = usePresence(isOpen, MENU_EXIT_MS);
+  // comlog 는 서비스 이름이라 언어와 무관하게 그대로
+  const menuItems = [
+    { href: '/posts', label: t`게시글` },
+    { href: COMLOG_PATH, label: 'comlog' },
+  ];
 
   const close = () => {
     setOpenedPath(null);
@@ -165,25 +171,27 @@ const MobileMenu = () => {
               className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5"
             >
               <ul className="flex flex-col">
-                <li>
-                  <LocalizedLink
-                    href="/posts"
-                    // 이미 게시글 목록이면 경로가 그대로라 자동으로 닫히지 않으므로 직접 닫음
-                    onClick={() => setOpenedPath(null)}
-                    className="flex h-16 w-full items-center justify-between border-b border-line text-left"
-                  >
-                    <span className="text-[18px] leading-[1.2] font-medium whitespace-nowrap text-ink">
-                      <Trans>게시글</Trans>
-                    </span>
-                    <Image
-                      src="/images/main/arrow-up-right.svg"
-                      alt=""
-                      width={18}
-                      height={18}
-                      loading="eager"
-                    />
-                  </LocalizedLink>
-                </li>
+                {menuItems.map(({ href, label }) => (
+                  <li key={href}>
+                    <LocalizedLink
+                      href={href}
+                      // 이미 그 목록이면 경로가 그대로라 자동으로 닫히지 않으므로 직접 닫음
+                      onClick={() => setOpenedPath(null)}
+                      className="flex h-16 w-full items-center justify-between border-b border-line text-left"
+                    >
+                      <span className="text-[18px] leading-[1.2] font-medium whitespace-nowrap text-ink">
+                        {label}
+                      </span>
+                      <Image
+                        src="/images/main/arrow-up-right.svg"
+                        alt=""
+                        width={18}
+                        height={18}
+                        loading="eager"
+                      />
+                    </LocalizedLink>
+                  </li>
+                ))}
               </ul>
             </nav>
           </div>

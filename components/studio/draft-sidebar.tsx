@@ -2,13 +2,14 @@
 
 import { useId, type CSSProperties } from 'react';
 import Image from 'next/image';
-import { useParams } from 'next/navigation';
 import { Trans, useLingui } from '@lingui/react/macro';
 import LanguageMenu from '@/components/main/language-menu';
 import LocalizedLink from '@/components/shared/localized-link';
-import DraftListItem from '@/components/studio/draft-list-item';
+import { ComlogDraftItem } from '@/components/studio/comlog-sidebar';
+import DraftListItem, {
+  getDisplayedDraft,
+} from '@/components/studio/draft-list-item';
 import StudioProfileMenu from '@/components/studio/profile-menu';
-import type { DraftPublishState } from '@/components/studio/publish-state';
 import { useStudio } from '@/components/studio/studio-context';
 import {
   getSidebarClass,
@@ -18,59 +19,52 @@ import {
 import SidebarResizeHandle from '@/components/studio/sidebar-resize-handle';
 import { useDraftDeletion } from '@/hooks/use-draft-deletion';
 import { useSidebarWidth } from '@/hooks/use-sidebar-width';
-import type { DraftStatus } from '@/lib/db/schema';
 import type { StudioDraftSummary } from '@/lib/studio/queries';
 
 interface DraftSidebarProps {
+  // 일반 초안 (최근 수정순)
   drafts: StudioDraftSummary[];
+  // 회차 초안 (comlog 항목의 회차 수와 짝 회차 링크에 사용)
+  entries: StudioDraftSummary[];
   userName: string;
   // 모바일에서 열려 있는지 (PC 는 항상 보임)
   isOpen: boolean;
 }
 
 /**
- * 스튜디오 왼쪽 사이드바: 저장소 정보, 언어 선택, 새 초안, 초안 목록, 프로필
+ * 스튜디오 왼쪽 사이드바: 저장소 정보, 언어 선택, 새 초안, comlog 항목, 일반 초안 목록, 프로필
  * - 초안은 개수 제한 없이 모두 불러오고 목록 영역만 스크롤
+ * - 회차 초안은 회차 칸에 따로 보이고, 여기는 comlog 를 켠 적이 있으면 맨 위 comlog 항목 하나만
  * - 초안마다 더보기 메뉴로 삭제 (삭제한 초안은 서버 목록을 다시 불러오지 않고 바로 숨김)
  */
-// 화면에서 바뀐 게시 상태를 목록 항목에 반영
-const getDisplayedDraft = (
-  draft: StudioDraftSummary,
-  publishOverride: DraftPublishState | undefined,
-  statusOverride: DraftStatus | undefined,
-): StudioDraftSummary => {
-  if (!publishOverride && !statusOverride) {
-    return draft;
-  }
-
-  return {
-    ...draft,
-    status: statusOverride ?? publishOverride?.status ?? draft.status,
-    visibility: publishOverride
-      ? (publishOverride.post?.visibility ?? null)
-      : draft.visibility,
-  };
-};
-
-const DraftSidebar = ({ drafts, userName, isOpen }: DraftSidebarProps) => {
+const DraftSidebar = ({
+  drafts,
+  entries,
+  userName,
+  isOpen,
+}: DraftSidebarProps) => {
   const { t } = useLingui();
   const listLabelId = useId();
   const {
     repository,
     basePath,
+    activeDraftId,
     setOpenPanel,
     draftTitles,
     draftPublishStates,
     draftStatuses,
     removedDraftIds,
   } = useStudio();
-  const { draftId: activeDraftId } = useParams<{ draftId?: string }>();
   const visibleDrafts = drafts.filter(({ id }) => !removedDraftIds.has(id));
+  // 지운 회차로는 짝 링크를 걸지 않음
+  const visibleEntryIds = new Set(
+    entries.filter(({ id }) => !removedDraftIds.has(id)).map(({ id }) => id),
+  );
   const { removeDraft, error: deleteError } = useDraftDeletion(
     visibleDrafts,
     activeDraftId,
   );
-  const { ownerLogin, name, htmlUrl, branch } = repository;
+  const { ownerLogin, name, htmlUrl, branch, comlog } = repository;
   const repositoryLinkLabel = t`GitHub 에서 저장소 열기`;
   const sidebarWidth = useSidebarWidth('drafts');
 
@@ -183,6 +177,9 @@ const DraftSidebar = ({ drafts, userName, isOpen }: DraftSidebarProps) => {
             )}
           </p>
         )}
+        {comlog && (
+          <ComlogDraftItem comlog={comlog} entryCount={visibleEntryIds.size} />
+        )}
         {visibleDrafts.length > 0 ? (
           <ul
             className={`-mr-3 flex min-h-0 flex-1 flex-col gap-1 pr-2 pb-3 ${THIN_SCROLL_CLASS}`}
@@ -198,6 +195,12 @@ const DraftSidebar = ({ drafts, userName, isOpen }: DraftSidebarProps) => {
                 title={draftTitles[draft.id] ?? draft.title}
                 href={`${basePath}/${draft.id}`}
                 isActive={draft.id === activeDraftId}
+                pairedHref={
+                  draft.pairedDraftId &&
+                  visibleEntryIds.has(draft.pairedDraftId)
+                    ? `${basePath}/${draft.pairedDraftId}`
+                    : null
+                }
                 onDelete={() => void removeDraft(draft.id)}
               />
             ))}

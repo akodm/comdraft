@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm';
 import type { JSONContent } from '@tiptap/core';
 import type { PgColumn } from 'drizzle-orm/pg-core';
+import { syncFailedComlogBacklog } from '@/lib/comlog/backlog';
 import { db, type Database } from '@/lib/db';
 import { draft, draftPrompt } from '@/lib/db/schema';
 import { fillResultToParagraphs } from '@/lib/generation/blank-fill';
@@ -46,6 +47,7 @@ import { parseImagePath, removeDisallowedImages } from '@/lib/images/rules';
 import { normalizeTags } from '@/lib/posts/tags';
 import { ensureBlankIds, replaceBlank } from '@/lib/studio/draft-blank';
 import { extractDraftTitle, isDraftDocument } from '@/lib/studio/draft-content';
+import type { DraftKind } from '@/lib/studio/options';
 import { getSupabaseUrl } from '@/lib/supabase/server';
 import { reportError } from '@/lib/observability/report-error';
 
@@ -66,6 +68,8 @@ export interface GenerationJobView {
   id: string;
   // 작업 종류 (fill 은 편집기 전체가 아니라 blankId 의 빈칸만 막음)
   kind: GenerationJobKind;
+  // 초안 종류 (일반 글 / comlog 회차)
+  draftKind: DraftKind;
   // 빈칸 채우기 대상 빈칸 id (초안 작성 작업은 null)
   blankId: string | null;
   channel: string;
@@ -96,6 +100,7 @@ const LOCKING_ACTIVE_STATUSES: GenerationStatus[] = [
 const jobViewColumns = {
   id: draftPrompt.id,
   kind: draftPrompt.kind,
+  draftKind: draftPrompt.draftKind,
   blankId: draftPrompt.blankId,
   channel: draftPrompt.channel,
   status: draftPrompt.status,
@@ -110,6 +115,7 @@ const jobViewColumns = {
 interface JobViewRow {
   id: string;
   kind: GenerationJobKind;
+  draftKind: DraftKind;
   blankId: string | null;
   channel: string;
   status: GenerationStatus;
@@ -135,6 +141,7 @@ const toViewClarification = (row: JobViewRow) => {
 const toJobView = (row: JobViewRow): GenerationJobView => ({
   id: row.id,
   kind: row.kind,
+  draftKind: row.draftKind,
   blankId: row.kind === 'fill' ? row.blankId : null,
   channel: row.channel,
   status: row.status,
@@ -548,6 +555,14 @@ export const applyPendingDraftJobs = async (
   for (const { id } of pending) {
     await applyCompletedJob(id);
   }
+
+  // Lambda 가 직접 failed 로 남긴 회차 작업의 커밋도 다음 조회 때 밀린 커밋으로 반영
+  // 부가 반영이라 실패해도 스튜디오 화면 로드를 막지 않음
+  try {
+    await syncFailedComlogBacklog(userId, repositoryId);
+  } catch (error) {
+    reportError(error, 'generation.sync-comlog-backlog', { repositoryId });
+  }
 };
 
 // 초안을 바꿀 수 없는 상태인지 (정리 후 진행 중인 초안 작성 작업이 남아 있으면 잠금, 빈칸 채우기는 잠그지 않음)
@@ -689,6 +704,8 @@ const lockAndCountActiveJobs = async (
 export const reserveGenerationSlot = async (
   tx: JobTransaction,
   userId: string,
+  // 한꺼번에 만들 작업 수 (자리가 이만큼 남아야 ok)
+  required = 1,
   now = new Date(),
 ): Promise<GenerationSlotStatus> => {
   const activeJobs = await lockAndCountActiveJobs(tx, userId);
@@ -705,7 +722,7 @@ export const reserveGenerationSlot = async (
       ),
     );
 
-  return decideGenerationSlot({ recentJobs, activeJobs });
+  return decideGenerationSlot({ recentJobs, activeJobs, required });
 };
 
 // 유일 인덱스(constraint) 위반 오류인지 (오류 자신 또는 cause 가 23505)
@@ -726,7 +743,7 @@ export const isActiveJobConflict = (error: unknown) =>
 
 // 같은 커밋(SHA)으로 이미 자동 초안을 만든 경우 (사용자별 트리거 SHA 유일 인덱스)
 export const isTriggerDuplicateConflict = (error: unknown) =>
-  isUniqueViolation(error, 'draft_prompt_user_trigger_unique');
+  isUniqueViolation(error, 'draft_prompt_user_trigger_kind_unique');
 
 /* ---------- 작성기(Runner)가 쓰는 상태 전이 ---------- */
 

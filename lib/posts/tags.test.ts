@@ -57,6 +57,14 @@ describe('addTag', () => {
     expect(addTag(tenTags, 'new')).toEqual({ status: 'full' });
   });
 
+  it('최대 개수를 따로 주면 그 개수까지 (comlog 기술 스택 20개)', () => {
+    expect(addTag(tenTags, 'new', 20)).toEqual({
+      status: 'added',
+      tags: [...tenTags, 'new'],
+    });
+    expect(addTag(tenTags, 'new', 10)).toEqual({ status: 'full' });
+  });
+
   it('정규화해서 끝에 추가', () => {
     expect(addTag(['react'], 'Vercel')).toEqual({
       status: 'added',

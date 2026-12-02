@@ -11,6 +11,7 @@ import { post } from '@/lib/db/schema/post';
 import { quotaPlan } from '@/lib/db/schema/quota';
 import { getUserQuota } from '@/lib/generation/quota-queries';
 import type { QuotaSummary } from '@/lib/generation/quota';
+import { regularPostCondition } from '@/lib/posts/kind';
 
 /**
  * 어드민 사용자 조회 (읽기 전용)
@@ -146,7 +147,10 @@ export const getUserDetail = async (
         .select({ role: quotaPlan.role })
         .from(quotaPlan)
         .orderBy(quotaPlan.role),
-      db.select({ total: count() }).from(post).where(eq(post.userId, userId)),
+      db
+        .select({ total: count() })
+        .from(post)
+        .where(and(eq(post.userId, userId), regularPostCondition())),
       db
         .select({ total: count() })
         .from(session)

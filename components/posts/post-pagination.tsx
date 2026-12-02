@@ -11,7 +11,9 @@ interface PostPaginationProps {
   currentPage: number;
   totalPages: number;
   // 쪽을 옮겨도 유지할 목록 필터
-  filters: PostListFilters;
+  filters?: PostListFilters;
+  // 쪽 주소 (생략하면 게시글 목록 주소, 다른 목록이 같은 모양을 쓸 때 지정)
+  getHref?: (page: number) => string;
 }
 
 const CELL_CLASS =
@@ -33,10 +35,16 @@ const ArrowIcon = ({ direction }: { direction: 'left' | 'right' }) => (
 const PageNumbers = ({
   currentPage,
   totalPages,
-  filters,
+  getHref,
   siblings,
   className,
-}: PostPaginationProps & { siblings: number; className: string }) => {
+}: {
+  currentPage: number;
+  totalPages: number;
+  getHref: (page: number) => string;
+  siblings: number;
+  className: string;
+}) => {
   const { t } = useLingui();
   const items = getPaginationItems(currentPage, totalPages, siblings);
 
@@ -55,7 +63,7 @@ const PageNumbers = ({
         ) : (
           <li key={item}>
             <LocalizedLink
-              href={getPostListHref(item, filters)}
+              href={getHref(item)}
               aria-label={t`${item}쪽`}
               aria-current={item === currentPage ? 'page' : undefined}
               className={`${CELL_CLASS} ${
@@ -82,6 +90,7 @@ const PostPagination = ({
   currentPage,
   totalPages,
   filters,
+  getHref = (page) => getPostListHref(page, filters),
 }: PostPaginationProps) => {
   const { t } = useLingui();
 
@@ -99,7 +108,7 @@ const PostPagination = ({
     >
       {hasPrevious ? (
         <LocalizedLink
-          href={getPostListHref(currentPage - 1, filters)}
+          href={getHref(currentPage - 1)}
           aria-label={t`이전 쪽`}
           className={`${CELL_CLASS} hover:bg-surface`}
         >
@@ -113,20 +122,20 @@ const PostPagination = ({
       <PageNumbers
         currentPage={currentPage}
         totalPages={totalPages}
-        filters={filters}
+        getHref={getHref}
         siblings={PC_SIBLINGS}
         className="hidden items-center gap-1 pc:flex"
       />
       <PageNumbers
         currentPage={currentPage}
         totalPages={totalPages}
-        filters={filters}
+        getHref={getHref}
         siblings={MOBILE_SIBLINGS}
         className="flex items-center gap-0.5 pc:hidden"
       />
       {hasNext ? (
         <LocalizedLink
-          href={getPostListHref(currentPage + 1, filters)}
+          href={getHref(currentPage + 1)}
           aria-label={t`다음 쪽`}
           className={`${CELL_CLASS} hover:bg-surface`}
         >

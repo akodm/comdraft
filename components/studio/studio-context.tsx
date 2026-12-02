@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePathname } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import {
   useCommitHistory,
   type CommitHistory,
@@ -23,25 +23,46 @@ import {
 } from '@/hooks/use-removed-drafts';
 import type { DraftPublishState } from '@/components/studio/publish-state';
 import type { DraftStatus } from '@/lib/db/schema';
-import type { StudioCommit } from '@/lib/actions/studio';
 import type { GenerationCodeInput } from '@/lib/generation/contract';
-import type { StudioRepository } from '@/lib/studio/queries';
+import { getStudioComlogPath, isComlogView } from '@/lib/studio/comlog-view';
+import {
+  EMPTY_SELECTION,
+  enterEntrySelection,
+  leaveEntrySelection,
+  listSelectedCommits,
+  type CommitSelection,
+  type SelectedCommit,
+} from '@/lib/studio/commit-selection';
+import type { DraftKind } from '@/lib/studio/options';
+import type {
+  StudioDraftSummary,
+  StudioRepository,
+} from '@/lib/studio/queries';
 
-// 모바일에서 여는 사이드바 (PC 는 두 사이드바가 항상 보임)
-export type StudioPanel = 'drafts' | 'commits';
+// 모바일에서 여는 사이드바 (PC 는 항상 보임, comlog 는 회차 화면에서만 있는 회차 칸)
+export type StudioPanel = 'drafts' | 'comlog' | 'commits';
 
 interface StudioContextValue extends RemovedDrafts {
   repository: StudioRepository;
   // 스튜디오 기준 경로 (로케일 접두사 제외)
   basePath: string;
+  // 프로젝트 소개 경로 (로케일 접두사 제외, 새 회차는 뒤에 /new)
+  comlogPath: string;
+  // 보고 있는 초안 (새 초안·프로젝트 소개 화면이면 undefined / 종류는 목록에서 찾음)
+  activeDraftId: string | undefined;
+  activeDraftKind: DraftKind | null;
+  // 회차 칸을 보일지 (프로젝트 소개·새 회차 화면이거나 회차를 보고 있을 때)
+  isComlogView: boolean;
   commitHistory: CommitHistory;
   // 커밋 목록에 보여 줄 자동 초안 상태 (기준점·자동 대상·제외)
   autoDraft: AutoDraftState;
   selectedShas: ReadonlySet<string>;
-  // 선택한 커밋 (커밋 내역 순서, 최신순)
-  selectedCommits: StudioCommit[];
+  // 선택한 커밋 = 작성 요청에 보낼 커밋 (불러온 것은 커밋 내역 순서, 아직 불러오지 않은 것은 뒤에)
+  selectedCommits: SelectedCommit[];
   toggleCommit: (sha: string) => void;
   clearCommits: () => void;
+  // 회차를 열 때 그 회차에 반영한 커밋으로 미리 고름 (그 회차를 떠나면 비움)
+  preselectEntryCommits: (draftId: string, shas: readonly string[]) => void;
   // 작성 요청에 넣을 직접 입력 코드 (브라우저 메모리에만, 새로고침하면 사라짐)
   codeInputs: GenerationCodeInput[];
   // index 가 null 이면 추가, 아니면 그 자리의 코드를 바꿈
@@ -70,6 +91,7 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 
 interface StudioProviderProps {
   repository: StudioRepository;
+  drafts: StudioDraftSummary[];
   children: ReactNode;
 }
 
@@ -80,20 +102,39 @@ interface StudioProviderProps {
  */
 export const StudioProvider = ({
   repository,
+  drafts,
   children,
 }: StudioProviderProps) => {
   const pathname = usePathname();
-  const commitHistory = useCommitHistory(repository.id, repository.branch);
-  const autoDraft = useAutoDraftState(repository.id, repository.branch);
-  const [selectedShas, setSelectedShas] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  const { draftId: activeDraftId } = useParams<{ draftId?: string }>();
+  const activeDraftKind =
+    drafts.find(({ id }) => id === activeDraftId)?.kind ?? null;
+  const comlogView = isComlogView(
+    pathname,
+    activeDraftKind ? { kind: activeDraftKind } : null,
   );
+  const commitHistory = useCommitHistory(repository.id, repository.branch);
+  const autoDraft = useAutoDraftState(
+    repository.id,
+    repository.branch,
+    activeDraftId,
+    comlogView ? 'comlog' : 'post',
+  );
+  const [selection, setSelection] = useState<CommitSelection>(EMPTY_SELECTION);
+  const selectedShas = selection.shas;
   // 연동 브랜치가 바뀌면 고른 커밋을 비움 (다른 브랜치 커밋이 작성 요청에 섞이지 않게)
   const [selectionBranch, setSelectionBranch] = useState(repository.branch);
 
   if (selectionBranch !== repository.branch) {
     setSelectionBranch(repository.branch);
-    setSelectedShas(new Set());
+    setSelection(EMPTY_SELECTION);
+  }
+
+  // 반영 커밋으로 미리 고른 회차를 떠나면 비움 (렌더 중에 맞춰 다음 화면이 그 커밋을 보지 않게)
+  const leftSelection = leaveEntrySelection(selection, activeDraftId);
+
+  if (leftSelection !== selection) {
+    setSelection(leftSelection);
   }
   // 연 시점의 경로를 함께 기억해 경로가 바뀌면 닫힌 상태가 되도록 함
   const [opened, setOpened] = useState<{
@@ -136,9 +177,10 @@ export const StudioProvider = ({
     [],
   );
 
+  // 직접 바꿔도 미리 고른 회차는 그대로 기억 (그 회차를 떠나면 비움)
   const toggleCommit = useCallback((sha: string) => {
-    setSelectedShas((previous) => {
-      const next = new Set(previous);
+    setSelection((previous) => {
+      const next = new Set(previous.shas);
 
       if (next.has(sha)) {
         next.delete(sha);
@@ -146,11 +188,20 @@ export const StudioProvider = ({
         next.add(sha);
       }
 
-      return next;
+      return { ...previous, shas: next };
     });
   }, []);
 
-  const clearCommits = useCallback(() => setSelectedShas(new Set()), []);
+  const clearCommits = useCallback(
+    () => setSelection((previous) => ({ ...previous, shas: new Set() })),
+    [],
+  );
+
+  const preselectEntryCommits = useCallback(
+    (draftId: string, shas: readonly string[]) =>
+      setSelection((previous) => enterEntrySelection(previous, draftId, shas)),
+    [],
+  );
 
   const setOpenPanel = useCallback(
     (panel: StudioPanel | null) => {
@@ -196,7 +247,7 @@ export const StudioProvider = ({
 
   const { commits } = commitHistory;
   const selectedCommits = useMemo(
-    () => commits.filter(({ sha }) => selectedShas.has(sha)),
+    () => listSelectedCommits(commits, selectedShas),
     [commits, selectedShas],
   );
 
@@ -204,12 +255,17 @@ export const StudioProvider = ({
     () => ({
       repository,
       basePath: `/dashboard/repositories/${repository.id}/drafts`,
+      comlogPath: getStudioComlogPath(repository.id),
+      activeDraftId,
+      activeDraftKind,
+      isComlogView: comlogView,
       commitHistory,
       autoDraft,
       selectedShas,
       selectedCommits,
       toggleCommit,
       clearCommits,
+      preselectEntryCommits,
       codeInputs,
       saveCodeInput,
       removeCodeInput,
@@ -227,12 +283,16 @@ export const StudioProvider = ({
     }),
     [
       repository,
+      activeDraftId,
+      activeDraftKind,
+      comlogView,
       commitHistory,
       autoDraft,
       selectedShas,
       selectedCommits,
       toggleCommit,
       clearCommits,
+      preselectEntryCommits,
       codeInputs,
       saveCodeInput,
       removeCodeInput,

@@ -268,6 +268,22 @@ export function excludeReferencedImages<T extends { path: string }>(
   return images.filter((image) => !referencedPaths.has(image.path));
 }
 
+/** 지우면 안 되는 이미지인지 (comlog 프로젝트 대표 이미지 id 모음에 든 것) */
+export function isProtectedImage(
+  imageId: string,
+  protectedIds: Set<string>,
+): boolean {
+  return protectedIds.has(imageId);
+}
+
+/** 정리 후보에서 보호된 이미지를 뺌 */
+export function excludeProtectedImages<T extends { id: string }>(
+  images: T[],
+  protectedIds: Set<string>,
+): T[] {
+  return images.filter((image) => !isProtectedImage(image.id, protectedIds));
+}
+
 /**
  * 임시 버킷 목록에서 만든 지 maxAgeMs 가 지난 파일 이름 (지울 대상)
  * - 폴더(id 없음)와 만든 시각을 알 수 없는 항목은 건너뜀

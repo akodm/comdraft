@@ -29,10 +29,10 @@ export interface SkipSets {
 }
 
 export interface BatchSelection {
-  // 오래된 순, 최대 20개
+  // 오래된 순, 최대 limit 개 (기본 20)
   batchShas: string[];
   skipped: Map<string, SkipReason>;
-  // 20개 제한에 걸리지 않고 범위 끝까지 다 봤는지
+  // 개수 제한에 걸리지 않고 범위 끝까지 다 봤는지
   exhausted: boolean;
 }
 
@@ -67,12 +67,14 @@ export function getSkipReason(
 }
 
 /**
- * compare 범위(경계 다음 ~ 범위 끝)의 커밋에서 묶음(최대 20개)과 건너뛴 커밋을 계산
+ * compare 범위(경계 다음 ~ 범위 끝)의 커밋에서 묶음(최대 limit 개, 기본 20)과 건너뛴 커밋을 계산
  * - PR 로 들어온 커밋, GitHub 가 만든 squash·rebase 커밋, 웹 편집 커밋도 일반 커밋처럼 대상
+ * - 밀린 커밋 기록은 범위 전부가 필요해 limit 을 Infinity 로 넘김
  */
 export function selectBatch(
   commits: BranchCommit[],
   sets: SkipSets,
+  limit: number = MAX_GENERATION_COMMITS,
 ): BatchSelection {
   const batchShas: string[] = [];
   const skipped = new Map<string, SkipReason>();
@@ -83,9 +85,9 @@ export function selectBatch(
       skipped.set(commit.sha, reason);
       continue;
     }
-    // 20개가 찬 뒤 대상이 하나라도 더 있으면 그 커밋부터 다음 묶음 몫
+    // limit 개가 찬 뒤 대상이 하나라도 더 있으면 그 커밋부터 다음 묶음 몫
     // → 뒤에 건너뛸 커밋(머지 커밋 등)만 남았으면 끝까지 본 것
-    if (batchShas.length >= MAX_GENERATION_COMMITS) {
+    if (batchShas.length >= limit) {
       return { batchShas, skipped, exhausted: false };
     }
     batchShas.push(commit.sha);

@@ -4,6 +4,14 @@ import type { JSONContent } from '@tiptap/core';
 import { refresh } from 'next/cache';
 import { and, eq, not, sql } from 'drizzle-orm';
 import { requireSession } from '@/lib/auth/session';
+import {
+  getComlogProject,
+  mergeProjectTech,
+  refreshProjectRepoPrivacy,
+  setProjectAuthorIfUnset,
+} from '@/lib/comlog/store';
+import { getComlogEntryPath } from '@/lib/comlog/paths';
+import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { db } from '@/lib/db';
 import { draft, post, type PostVisibility } from '@/lib/db/schema';
 import {
@@ -24,11 +32,14 @@ import {
 } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { createPostId } from '@/lib/posts/post-id';
+import { getPostPath } from '@/lib/posts/post-path';
 import { buildPostValues, parsePostVisibility } from '@/lib/posts/post-values';
 import { normalizeTags } from '@/lib/posts/tags';
+import type { DraftKind } from '@/lib/studio/options';
 import { parseDraftDocument } from '@/lib/studio/draft-content';
-import { isOwnedDraft } from '@/lib/studio/queries';
+import { getDraftKind, isOwnedDraft } from '@/lib/studio/queries';
 import { revalidateSitemap } from '@/lib/seo/revalidate-sitemap';
+import { reportError } from '@/lib/observability/report-error';
 import { getSupabaseUrl } from '@/lib/supabase/server';
 
 export type PublishDraftResult =
@@ -39,6 +50,8 @@ export type PublishDraftResult =
       // 게시하면서 저장한 제목 (화면의 사이드바 제목을 맞추는 데 사용)
       title: string;
       visibility: PostVisibility;
+      // 게시된 글의 로케일 없는 공개 주소 (일반 글은 /posts/..., 회차는 /comlog/.../...)
+      path: string;
     }
   // 아직 채우지 않은 빈칸이 남아 있음
   | { status: 'has_blanks'; count: number }
@@ -47,6 +60,8 @@ export type PublishDraftResult =
   | { status: 'invalid' }
   // AI 작성 중이라 편집 잠금
   | { status: 'locked' }
+  // comlog 회차인데 프로젝트가 없거나 꺼져 있음 (게시할 수 없음)
+  | { status: 'comlog_disabled' }
   | { status: 'not_found' };
 
 /**
@@ -60,6 +75,9 @@ export type PublishDraftResult =
  * - 바뀌기 전 초안 본문, 새 초안·게시글 본문에 든 이미지는 같은 트랜잭션에서 마지막 사용 시각을 갱신
  * - 게시 후 응답 뒤에 쓰지 않는 이미지를 정리 (게시글 본문의 이미지도 쓰는 것으로 셈)
  * - 초안 태그를 정규화해 게시글로 복사
+ * - 초안 종류(post / comlog)를 게시글로 복사. 회차는 비공개 공개 범위도 허용하고,
+ *   프로젝트가 없거나 꺼져 있으면 게시하지 않음
+ * - 회차를 게시하면 프로젝트 기술 스택에 태그를 합치고, 첫 회차면 작성자 표시를 프로젝트에 채움
  */
 export async function publishDraft(
   repositoryId: string,
@@ -71,15 +89,26 @@ export async function publishDraft(
 ): Promise<PublishDraftResult> {
   const { user } = await requireSession();
   const parsed = parseDraftDocument(contentJson);
-  const checkedVisibility = parsePostVisibility(visibility);
   const checkedAuthor = parseAuthorDisplay(authorDisplay);
+
+  // 소유 확인과 종류 조회를 함께 함 (초안 종류가 공개 범위 검사에 필요)
+  const kind = await getDraftKind(user.id, repositoryId, draftId);
+
+  if (!kind) {
+    return { status: 'not_found' };
+  }
+
+  const checkedVisibility = parsePostVisibility(visibility, kind);
 
   if (!parsed || !checkedVisibility || !checkedAuthor || !isLocale(locale)) {
     return { status: 'invalid' };
   }
 
-  if (!(await isOwnedDraft(user.id, repositoryId, draftId))) {
-    return { status: 'not_found' };
+  const project =
+    kind === 'comlog' ? await getComlogProject(user.id, repositoryId) : null;
+
+  if (kind === 'comlog' && (!project || !project.enabled)) {
+    return { status: 'comlog_disabled' };
   }
 
   // 시간 초과된 작업 정리, 완료한 결과 반영 (반영되면 잠금이 풀림)
@@ -146,6 +175,7 @@ export async function publishDraft(
           id: createPostId(),
           draftId,
           userId: user.id,
+          kind,
           ...values,
           ...author,
           tags,
@@ -178,9 +208,17 @@ export async function publishDraft(
         slug: published.slug,
         title,
         visibility: published.visibility,
+        // 회차는 프로젝트 주소 아래 (위에서 프로젝트가 있음을 확인함)
+        path: project
+          ? getComlogEntryPath(project, published)
+          : getPostPath(published),
       };
     },
   );
+
+  if (result.status === 'published' && kind === 'comlog') {
+    await afterComlogPublish(user.id, repositoryId, draftId, checkedAuthor);
+  }
 
   if (result.status === 'published') {
     scheduleDraftImageCleanup(draftId);
@@ -194,8 +232,33 @@ export async function publishDraft(
   return result;
 }
 
+// 회차 게시 뒤 프로젝트 쪽 후처리: 실패해도 게시는 이미 끝났으므로 오류만 기록
+async function afterComlogPublish(
+  userId: string,
+  repositoryId: string,
+  draftId: string,
+  author: AuthorDisplaySettings,
+): Promise<void> {
+  try {
+    const [row] = await db
+      .select({ tags: post.tags })
+      .from(post)
+      .where(eq(post.draftId, draftId))
+      .limit(1);
+
+    await mergeProjectTech(userId, repositoryId, row?.tags ?? []);
+    await setProjectAuthorIfUnset(userId, repositoryId, author);
+  } catch (error) {
+    reportError(error, 'comlog.publish-project-update', { repositoryId });
+  }
+
+  // 저장소 공개 여부를 GitHub 와 다시 맞춤 (스스로 실패를 삼킴)
+  await refreshProjectRepoPrivacy(userId, repositoryId);
+  revalidateComlogPages();
+}
+
 export type UnpublishDraftResult =
-  | { status: 'unpublished' }
+  | { status: 'unpublished'; kind: DraftKind }
   // AI 작성 중이라 상태를 바꿀 수 없음
   | { status: 'locked' }
   | { status: 'not_found' };
@@ -226,7 +289,7 @@ export async function unpublishDraft(
       const deleted = await tx
         .delete(post)
         .where(and(eq(post.draftId, draftId), eq(post.userId, user.id)))
-        .returning({ id: post.id });
+        .returning({ id: post.id, kind: post.kind });
 
       if (deleted.length === 0) {
         return { status: 'not_found' };
@@ -237,13 +300,17 @@ export async function unpublishDraft(
         .set({ status: 'draft' })
         .where(eq(draft.id, draftId));
 
-      return { status: 'unpublished' };
+      return { status: 'unpublished', kind: deleted[0].kind };
     },
   );
 
   if (result.status === 'unpublished') {
     scheduleDraftImageCleanup(draftId);
     revalidateSitemap();
+    // 회차였다면 공개 화면(목록·프로젝트·이전/다음)에서 바로 빠지도록
+    if (result.kind === 'comlog') {
+      revalidateComlogPages();
+    }
   }
 
   return result;

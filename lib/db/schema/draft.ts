@@ -1,6 +1,8 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -21,6 +23,7 @@ import type {
 } from '@/lib/generation/contract';
 import { comdraftSchema } from '@/lib/db/pg-schema';
 import type { Locale } from '@/lib/i18n/config';
+import type { DraftKind } from '@/lib/studio/options';
 import { user } from '@/lib/db/schema/auth';
 import { githubRepository, userRepository } from '@/lib/db/schema/github';
 
@@ -76,6 +79,13 @@ export const draft = comdraftSchema.table(
     // Tiptap 문서(JSON). 아직 작성 요청을 보내지 않은 초안은 null
     content: jsonb('content'),
     status: text('status').$type<DraftStatus>().default('draft').notNull(),
+    // 초안 종류 (post: 일반 글, comlog: 프로젝트 회차)
+    kind: text('kind').$type<DraftKind>().default('post').notNull(),
+    // 'post log' 로 함께 만든 짝 초안 (상세 페이지 링크용, 짝이 지워지면 null)
+    pairedDraftId: text('paired_draft_id').references(
+      (): AnyPgColumn => draft.id,
+      { onDelete: 'set null' },
+    ),
     // 기술 태그 (lib/posts/tags.ts 규칙으로 정규화, AI 결과 반영이나 편집기 입력으로 바뀜, 게시할 때 게시글로 복사)
     tags: text('tags').array().default([]).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })
@@ -98,6 +108,7 @@ export const draft = comdraftSchema.table(
       table.repositoryId,
       table.updatedAt.desc(),
     ),
+    check('draft_kind_check', sql`${table.kind} in ('post', 'comlog')`),
   ],
 );
 
@@ -124,6 +135,15 @@ export const draftPrompt = comdraftSchema.table(
       .notNull(),
     // 커밋 트리거 요청을 일으킨 커밋 SHA (같은 커밋의 중복 요청 방지, studio 요청은 null)
     triggerSha: text('trigger_sha'),
+    // 만들려는 초안 종류 (초안 없이 남는 실패 행도 종류를 가져야 같은 트리거의 종류별 중복을 막을 수 있음)
+    draftKind: text('draft_kind').$type<DraftKind>().default('post').notNull(),
+    // 이 작업이 자동 묶음의 경계를 선점했는지 (되돌릴 때 쓰는 표시)
+    boundaryClaimed: boolean('boundary_claimed').default(false).notNull(),
+    // 실패한 회차 작업의 커밋을 밀린 커밋으로 남긴 시각 (한 번만 기록)
+    backlogRecordedAt: timestamp('backlog_recorded_at', {
+      withTimezone: true,
+      precision: 3,
+    }),
     prompt: text('prompt').notNull(),
     // 기본 옵션 값 (lib/studio/options.ts 의 키)
     tone: text('tone').notNull(),
@@ -207,10 +227,15 @@ export const draftPrompt = comdraftSchema.table(
       sql`${table.step} between 0 and ${sql.raw(String(DRAFT_PROMPT_LAST_STEP))}`,
     ),
     check('draft_prompt_kind_check', sql`${table.kind} in ('draft', 'fill')`),
+    check(
+      'draft_prompt_draft_kind_check',
+      sql`${table.draftKind} in ('post', 'comlog')`,
+    ),
     check('draft_prompt_locale_check', sql`${table.locale} in ('ko', 'en')`),
     // 같은 사용자의 같은 트리거 커밋은 한 번만 요청 (웹훅 재전송 중복 방지)
-    uniqueIndex('draft_prompt_user_trigger_unique')
-      .on(table.userId, table.triggerSha)
+    // 한 트리거로 블로그·회차 작업 두 개는 허용하고 같은 종류 중복만 막음
+    uniqueIndex('draft_prompt_user_trigger_kind_unique')
+      .on(table.userId, table.triggerSha, table.draftKind)
       .where(sql`${table.triggerSha} is not null`),
     // 자동 초안에 이미 쓴 커밋 조회 (사용자·저장소의 자동 초안 행만)
     index('draft_prompt_user_repository_trigger_idx')

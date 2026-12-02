@@ -1,5 +1,9 @@
 import type { JSONContent } from '@tiptap/core';
-import { POST_VISIBILITIES, type PostVisibility } from '@/lib/db/schema/post';
+import {
+  POST_VISIBILITIES,
+  REGULAR_POST_VISIBILITIES,
+  type PostVisibility,
+} from '@/lib/db/schema/post';
 import type { Locale } from '@/lib/i18n/config';
 import {
   extractPostExcerpt,
@@ -7,14 +11,22 @@ import {
   type SanitizePostContentOptions,
 } from '@/lib/posts/post-content';
 import { createPostSlug } from '@/lib/posts/post-path';
+import type { DraftKind } from '@/lib/studio/options';
 
 /**
  * 게시글 저장 값 조립 (서버 액션에서 쓰는 순수 함수, 테스트 가능)
  */
 
 // 클라이언트가 보낸 공개 범위를 확인 (허용 값이 아니면 null)
-export const parsePostVisibility = (value: unknown): PostVisibility | null => {
-  return POST_VISIBILITIES.find((visibility) => visibility === value) ?? null;
+// - private 은 comlog 회차만 (DB 검사 제약과 같은 규칙)
+export const parsePostVisibility = (
+  value: unknown,
+  kind: DraftKind,
+): PostVisibility | null => {
+  const allowed: readonly PostVisibility[] =
+    kind === 'comlog' ? POST_VISIBILITIES : REGULAR_POST_VISIBILITIES;
+
+  return allowed.find((visibility) => visibility === value) ?? null;
 };
 
 /**

@@ -44,8 +44,12 @@ export type AddTagResult =
   | { status: 'added'; tags: string[] }
   | { status: 'empty' | 'duplicate' | 'full' };
 
-// 편집기에서 태그 하나 추가 (추가할 수 없으면 이유를 돌려줌)
-export const addTag = (tags: string[], input: string): AddTagResult => {
+// 편집기에서 태그 하나 추가 (추가할 수 없으면 이유를 돌려줌, max 는 comlog 기술 스택처럼 개수가 다를 때)
+export const addTag = (
+  tags: string[],
+  input: string,
+  max: number = MAX_TAGS,
+): AddTagResult => {
   const tag = normalizeTag(input);
 
   if (!tag) {
@@ -56,7 +60,7 @@ export const addTag = (tags: string[], input: string): AddTagResult => {
     return { status: 'duplicate' };
   }
 
-  if (tags.length >= MAX_TAGS) {
+  if (tags.length >= max) {
     return { status: 'full' };
   }
 

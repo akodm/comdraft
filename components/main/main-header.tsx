@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import BrandLogo from '@/components/main/brand-logo';
+import ComlogNavLink from '@/components/main/comlog-nav-link';
 import LanguageMenu from '@/components/main/language-menu';
 import MobileMenu from '@/components/main/mobile-menu';
 import PostsNavLink from '@/components/main/posts-nav-link';
@@ -19,6 +20,7 @@ interface MainHeaderProps {
  * - 모바일 메뉴: 사이드 메뉴 열기
  * - 언어 변경: 언어 선택 드롭다운
  * - 게시글: 게시글 목록으로 이동
+ * - comlog: comlog 프로젝트 목록으로 이동
  */
 const MainHeader = ({ isSignedIn }: MainHeaderProps) => {
   const { t } = useLingui();
@@ -30,8 +32,9 @@ const MainHeader = ({ isSignedIn }: MainHeaderProps) => {
           <LocalizedLink href={isSignedIn ? '/dashboard' : '/'}>
             <BrandLogo />
           </LocalizedLink>
-          <nav aria-label={t`주요 메뉴`} className="hidden pc:flex">
+          <nav aria-label={t`주요 메뉴`} className="hidden gap-10 pc:flex">
             <PostsNavLink />
+            <ComlogNavLink />
           </nav>
         </div>
         <div className="flex items-center gap-1 pc:gap-6">

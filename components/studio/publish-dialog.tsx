@@ -7,9 +7,14 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import DialogFrame from '@/components/shared/dialog-frame';
 import PublishAuthorFields from '@/components/studio/publish-author-fields';
 import {
+  getVisibilityChoices,
+  getVisibilityNotice,
+} from '@/components/studio/publish-state';
+import {
   BRAND_BUTTON_CLASS,
   OUTLINE_BUTTON_CLASS,
 } from '@/components/studio/studio-styles';
+import type { ComlogVisibility } from '@/lib/comlog/rules';
 import type { PostVisibility } from '@/lib/db/schema';
 import {
   getNicknameProblem,
@@ -17,6 +22,7 @@ import {
   toAuthorDisplayDraft,
   type AuthorDisplaySettings,
 } from '@/lib/posts/author-display';
+import type { DraftKind } from '@/lib/studio/options';
 import type { PublishAuthor } from '@/lib/studio/queries';
 
 // 게시 창 안에 보이는 실패 사유 (서버 응답과 요청 실패)
@@ -25,6 +31,8 @@ export type PublishFailure =
   | 'locked'
   | 'invalid'
   | 'not_found'
+  // comlog 프로젝트가 꺼졌거나 없어 회차를 게시할 수 없음
+  | 'comlog_disabled'
   // 마무리 저장 뒤에도 올리지 못한 이미지(blob)가 남음
   | 'images'
   | 'error';
@@ -34,28 +42,41 @@ const FAILURE_MESSAGES: Record<PublishFailure, MessageDescriptor> = {
   locked: msg`AI 작성 중에는 게시할 수 없습니다`,
   invalid: msg`게시할 수 없는 본문입니다. 내용을 확인해주세요.`,
   not_found: msg`초안을 찾을 수 없습니다. 새로고침 후 다시 시도해주세요.`,
+  comlog_disabled: msg`comlog 가 꺼져 있어 회차를 게시할 수 없습니다`,
   images: msg`올리지 못한 이미지가 있습니다`,
   error: msg`게시하지 못했습니다. 다시 시도해주세요.`,
 };
 
-const VISIBILITY_OPTIONS: Array<{
-  value: PostVisibility;
-  label: MessageDescriptor;
-  description: MessageDescriptor;
-}> = [
-  {
-    value: 'public',
+// 보여 줄 선택지는 초안 종류가 정함 (비공개는 comlog 회차 전용)
+const VISIBILITY_OPTIONS: Record<
+  PostVisibility,
+  { label: MessageDescriptor; description: MessageDescriptor }
+> = {
+  public: {
     label: msg`공개`,
     description: msg`누구나 목록과 검색에서 글을 찾을 수 있습니다`,
   },
-  {
-    value: 'unlisted',
+  unlisted: {
     label: msg`일부 공개`,
     description: msg`주소를 아는 사람만 글을 볼 수 있습니다`,
   },
-];
+  private: {
+    label: msg`비공개`,
+    description: msg`나만 볼 수 있습니다`,
+  },
+};
+
+// 프로젝트가 회차보다 좁을 때 보이는 안내 (설계 §9)
+const NOTICE_MESSAGES = {
+  project_unlisted: msg`프로젝트가 일부 공개라 목록·검색에는 나오지 않아요`,
+  project_private: msg`프로젝트가 비공개라 나만 볼 수 있어요`,
+} satisfies Record<'project_unlisted' | 'project_private', MessageDescriptor>;
 
 interface PublishDialogProps {
+  // 초안 종류 (공개 범위 선택지가 달라짐)
+  kind: DraftKind;
+  // comlog 회차일 때 프로젝트의 공개 범위 (일반 글은 null)
+  projectVisibility: ComlogVisibility | null;
   // 다시 게시인지 (제목과 안내 문구가 달라짐)
   isRepublish: boolean;
   // 처음 선택돼 있을 공개 범위 (다시 게시면 현재 값)
@@ -82,6 +103,8 @@ interface PublishDialogProps {
  * - 열 때마다 새로 마운트되어 선택이 초기화됨
  */
 const PublishDialog = ({
+  kind,
+  projectVisibility,
   isRepublish,
   initialVisibility,
   author,
@@ -98,6 +121,8 @@ const PublishDialog = ({
   const [authorDraft, setAuthorDraft] = useState(() =>
     toAuthorDisplayDraft(author.initial),
   );
+  const choices = getVisibilityChoices(kind);
+  const notice = getVisibilityNotice(projectVisibility, visibility);
   const hasBlanks = blankCount > 0;
   const hasNicknameProblem = getNicknameProblem(authorDraft) !== null;
   const cannotSubmit = hasBlanks || hasNoTitle || hasNicknameProblem;
@@ -131,35 +156,38 @@ const PublishDialog = ({
           <legend className="mb-2 text-[12px] leading-[normal] font-medium text-ink">
             <Trans>공개 범위</Trans>
           </legend>
-          {VISIBILITY_OPTIONS.map((option) => (
+          {choices.map((value) => (
             // 라벨 문구가 번역 함수 호출 결과라 린트가 접근 가능한 이름을 찾지 못함
             // eslint-disable-next-line jsx-a11y/label-has-associated-control
             <label
-              key={option.value}
+              key={value}
               className={`flex cursor-pointer items-start gap-2.5 rounded border p-3 ${
-                visibility === option.value
-                  ? 'border-brand bg-surface'
-                  : 'border-line'
+                visibility === value ? 'border-brand bg-surface' : 'border-line'
               }`}
             >
               <input
                 type="radio"
                 name="visibility"
-                value={option.value}
-                checked={visibility === option.value}
-                onChange={() => setVisibility(option.value)}
+                value={value}
+                checked={visibility === value}
+                onChange={() => setVisibility(value)}
                 className="mt-0.5 accent-brand"
               />
               <span className="flex flex-col gap-1">
                 <span className="text-[13px] leading-[normal] font-medium text-ink">
-                  {i18n._(option.label)}
+                  {i18n._(VISIBILITY_OPTIONS[value].label)}
                 </span>
                 <span className="text-[12px] leading-[1.6] break-keep text-ink-faint">
-                  {i18n._(option.description)}
+                  {i18n._(VISIBILITY_OPTIONS[value].description)}
                 </span>
               </span>
             </label>
           ))}
+          {notice && (
+            <p className="text-[12px] leading-[1.6] break-keep text-ink-faint">
+              {i18n._(NOTICE_MESSAGES[notice])}
+            </p>
+          )}
         </fieldset>
         <PublishAuthorFields
           identity={author.identity}

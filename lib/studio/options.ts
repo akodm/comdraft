@@ -14,8 +14,25 @@ import {
 export const TONES = ['plain', 'friendly', 'professional'] as const;
 export type Tone = (typeof TONES)[number];
 
-export const POST_TYPES = ['experience', 'lecture', 'experiment'] as const;
+// 저장·검증용 (worklog 는 comlog 회차 전용이라 옛 기록을 읽을 수 있도록 포함)
+export const POST_TYPES = [
+  'experience',
+  'lecture',
+  'experiment',
+  'worklog',
+] as const;
 export type PostType = (typeof POST_TYPES)[number];
+
+// 화면 선택·커밋 트리거용 (worklog 는 사용자가 직접 고르지 않음)
+export const SELECTABLE_POST_TYPES = [
+  'experience',
+  'lecture',
+  'experiment',
+] as const;
+
+// 초안 종류: 일반 블로그 글 / comlog 회차
+export const DRAFT_KINDS = ['post', 'comlog'] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
 
 export const LENGTHS = ['short', 'medium', 'long'] as const;
 export type Length = (typeof LENGTHS)[number];
@@ -56,6 +73,7 @@ export const POST_TYPE_LABELS: Record<PostType, MessageDescriptor> = {
   experience: msg`경험`,
   lecture: msg`강의`,
   experiment: msg`실험`,
+  worklog: msg`작업 기록`,
 };
 
 export const LENGTH_LABELS: Record<Length, MessageDescriptor> = {
@@ -123,4 +141,51 @@ export const parsePromptOptions = (value: unknown): PromptOptions | null => {
     ),
     model: resolvedModel,
   };
+};
+
+/**
+ * 저장소 기본 옵션(자동 초안 설정) 저장용 검증
+ * - 기본 옵션은 일반 글 트리거에 쓰이므로 화면에서 고를 수 있는 글 종류만 받음 (worklog 는 회차 전용)
+ */
+export const parseSelectablePromptOptions = (
+  value: unknown,
+): PromptOptions | null => {
+  const options = parsePromptOptions(value);
+
+  return options && isOneOf(SELECTABLE_POST_TYPES, options.postType)
+    ? options
+    : null;
+};
+
+/**
+ * 초안 종류에 맞게 옵션을 확정
+ * - comlog 회차는 글 종류 worklog·길이 short 로 고정 (사용자 옵션 무시)
+ * - 일반 글에 worklog 가 들어오면 맞지 않는 조합이라 null
+ */
+export const applyDraftKindOptions = (
+  kind: DraftKind,
+  options: PromptOptions,
+): PromptOptions | null => {
+  if (kind === 'comlog') {
+    return fitOptionsToKind(kind, options);
+  }
+  return options.postType === 'worklog' ? null : options;
+};
+
+/**
+ * 화면(기본 옵션)에서 보여 줄 옵션
+ * - comlog 회차: 글 종류·길이를 고정 값으로 (화면은 읽기 전용으로 보여 줌)
+ * - 일반 글: 저장된 worklog 처럼 고를 수 없는 글 종류는 기본값으로 (선택이 비지 않고, 보내도 거부되지 않게)
+ */
+export const fitOptionsToKind = (
+  kind: DraftKind,
+  options: PromptOptions,
+): PromptOptions => {
+  if (kind === 'comlog') {
+    return { ...options, postType: 'worklog', length: 'short' };
+  }
+
+  return options.postType === 'worklog'
+    ? { ...options, postType: DEFAULT_PROMPT_OPTIONS.postType }
+    : options;
 };

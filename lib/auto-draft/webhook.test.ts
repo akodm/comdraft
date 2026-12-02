@@ -58,7 +58,7 @@ const payload = {
   after: HEAD,
   forced: false,
   sender: { id: 42 },
-  repository: { id: 7 },
+  repository: { id: 7, private: true },
   commits: [{ id: 'a1', message: 'feat: x' }],
 };
 
@@ -70,8 +70,23 @@ describe('parsePushEvent', () => {
       forced: false,
       senderId: 42,
       repositoryId: 7,
+      repositoryPrivate: true,
       commits: [{ id: 'a1', message: 'feat: x' }],
     });
+  });
+
+  it('repository.private 가 없거나 boolean 이 아니면 null (푸시 처리는 계속)', () => {
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7 } })?.repositoryPrivate,
+    ).toBeNull();
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7, private: 'yes' } })
+        ?.repositoryPrivate,
+    ).toBeNull();
+    expect(
+      parsePushEvent({ ...payload, repository: { id: 7, private: false } })
+        ?.repositoryPrivate,
+    ).toBe(false);
   });
 
   it('commits 가 빈 배열이어도 파싱', () => {
@@ -112,6 +127,7 @@ function event(overrides: Partial<PushEvent> = {}): PushEvent {
     forced: false,
     senderId: 42,
     repositoryId: 7,
+    repositoryPrivate: false,
     commits: [{ id: 'a1', message: '[comdraft] short' }],
     ...overrides,
   };
@@ -122,7 +138,10 @@ describe('planPushEvent', () => {
     expect(planPushEvent(event(), target)).toEqual({
       kind: 'trigger',
       headSha: HEAD,
-      trigger: { sha: 'a1', options: { length: 'short' } },
+      trigger: {
+        sha: 'a1',
+        options: { length: 'short', targets: { post: false, log: false } },
+      },
     });
   });
 
@@ -189,7 +208,10 @@ describe('planPushEvent', () => {
     expect(planPushEvent(e, target)).toEqual({
       kind: 'trigger',
       headSha: HEAD,
-      trigger: { sha: 'a3', options: { length: 'long' } },
+      trigger: {
+        sha: 'a3',
+        options: { length: 'long', targets: { post: false, log: false } },
+      },
     });
   });
 
@@ -211,7 +233,10 @@ describe('planPushEvent', () => {
     ).toEqual({
       kind: 'trigger',
       headSha: merged,
-      trigger: { sha: 'f2', options: { tone: 'friendly' } },
+      trigger: {
+        sha: 'f2',
+        options: { tone: 'friendly', targets: { post: false, log: false } },
+      },
     });
     // 제목을 [comdraft] 로 고친 머지 커밋이 가장 최신
     expect(
@@ -228,7 +253,10 @@ describe('planPushEvent', () => {
     ).toEqual({
       kind: 'trigger',
       headSha: merged,
-      trigger: { sha: 'm', options: { length: 'long' } },
+      trigger: {
+        sha: 'm',
+        options: { length: 'long', targets: { post: false, log: false } },
+      },
     });
     // squash 머지 커밋 (web-flow, 제목은 PR 제목)
     expect(
@@ -241,7 +269,10 @@ describe('planPushEvent', () => {
     ).toEqual({
       kind: 'trigger',
       headSha: HEAD,
-      trigger: { sha: 's', options: { postType: 'lecture' } },
+      trigger: {
+        sha: 's',
+        options: { postType: 'lecture', targets: { post: false, log: false } },
+      },
     });
   });
 });

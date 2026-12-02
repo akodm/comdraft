@@ -11,21 +11,24 @@ export interface GenerationSlotCounts {
   recentJobs: number;
   // 진행 중(queued·running) 작업 수
   activeJobs: number;
+  // 이번에 한꺼번에 만들 작업 수 (커밋 트리거 post log 는 2, 기본 1)
+  required?: number;
 }
 
-// 진행 중 작업이 한도 아래라 하나 더 시작할 수 있는지 (새 작업·되묻기 재개 공통)
-export const hasActiveCapacity = (activeJobs: number) =>
-  activeJobs < MAX_ACTIVE_GENERATIONS;
+// 진행 중 작업이 한도 아래라 required 개를 더 시작할 수 있는지 (새 작업·되묻기 재개 공통)
+export const hasActiveCapacity = (activeJobs: number, required = 1) =>
+  activeJobs + required <= MAX_ACTIVE_GENERATIONS;
 
 export const decideGenerationSlot = ({
   recentJobs,
   activeJobs,
+  required = 1,
 }: GenerationSlotCounts): GenerationSlotStatus => {
-  if (recentJobs >= GENERATION_HOURLY_LIMIT) {
+  if (recentJobs + required > GENERATION_HOURLY_LIMIT) {
     return 'rate_limited';
   }
 
-  if (!hasActiveCapacity(activeJobs)) {
+  if (!hasActiveCapacity(activeJobs, required)) {
     return 'too_many_active';
   }
 

@@ -21,8 +21,12 @@ import { userRepository } from '@/lib/db/schema/github';
  * - repository_excluded_commit: 자동 초안 대상에서 제외한 커밋 SHA (SHA 만 저장, 메시지는 저장하지 않음)
  */
 
-// 제외 사유 (user: 사용자가 직접 제외, force_push: 강제 푸시로 사라진 커밋)
-export const EXCLUDED_COMMIT_REASONS = ['user', 'force_push'] as const;
+// 제외 사유 (user: 사용자가 직접 제외, force_push: 강제 푸시로 사라진 커밋, backlog: comlog 회차를 못 만들어 밀린 커밋)
+export const EXCLUDED_COMMIT_REASONS = [
+  'user',
+  'force_push',
+  'backlog',
+] as const;
 export type ExcludedCommitReason = (typeof EXCLUDED_COMMIT_REASONS)[number];
 
 export const repositoryAutoDraft = comdraftSchema.table(
@@ -82,7 +86,7 @@ export const repositoryExcludedCommit = comdraftSchema.table(
     }).onDelete('cascade'),
     check(
       'repository_excluded_commit_reason_check',
-      sql`${table.reason} in ('user', 'force_push')`,
+      sql`${table.reason} in ('user', 'force_push', 'backlog')`,
     ),
   ],
 );

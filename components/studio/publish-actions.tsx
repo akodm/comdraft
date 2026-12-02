@@ -22,6 +22,7 @@ import { useDropdown } from '@/hooks/use-dropdown';
 import { useLocale } from '@/hooks/use-locale';
 import { useLocalizedRouter } from '@/hooks/use-localized-router';
 import { publishDraft, unpublishDraft } from '@/lib/actions/posts';
+import { getComlogEntryPath } from '@/lib/comlog/paths';
 import type { PostVisibility } from '@/lib/db/schema';
 import type { AuthorDisplaySettings } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
@@ -30,6 +31,20 @@ import type { StudioDraft } from '@/lib/studio/queries';
 import { reportError } from '@/lib/observability/report-error';
 
 const DEFAULT_VISIBILITY: PostVisibility = 'public';
+
+// 게시된 글의 로케일 없는 공개 주소 (회차인데 프로젝트를 모르면 null)
+const getPublishedPath = (
+  draft: StudioDraft,
+  post: { id: string; slug: string },
+): string | null => {
+  if (draft.kind === 'post') {
+    return getPostPath(post);
+  }
+
+  return draft.comlogProject
+    ? getComlogEntryPath(draft.comlogProject, post)
+    : null;
+};
 
 // 서버 확인과 같은 검사를 현재 본문에 적용 (빈칸은 채웠든 아니든 모두 셈)
 const inspectContent = (editor: Editor | null) => {
@@ -103,7 +118,13 @@ const PublishActions = ({
   );
   const { primary, canView, canUnpublish } = getPublishActions(publishState);
   const isDisabled = !draft || isLocked;
-  const hasMenu = canView || canUnpublish;
+  // 게시된 글의 공개 주소 (회차는 프로젝트 주소 아래, 프로젝트를 모르면 글 보기 링크 없음)
+  const viewPath =
+    draft && publishState.post
+      ? getPublishedPath(draft, publishState.post)
+      : null;
+  const canViewPost = canView && viewPath !== null;
+  const hasMenu = canViewPost || canUnpublish;
 
   const closeDialog = () => {
     if (!isPending) {
@@ -160,8 +181,8 @@ const PublishActions = ({
           },
         });
         setOpenDialog(null);
-        // 게시가 끝났음을 결과로 보여 주도록 게시된 글로 이동 (본문은 게시가 저장함)
-        router.push(getPostPath({ id: result.id, slug: result.slug }));
+        // 게시가 끝났음을 결과로 보여 주도록 게시된 글로 이동 (본문은 게시가 저장함, 회차는 comlog 주소)
+        router.push(result.path);
         return;
       }
 
@@ -247,10 +268,10 @@ const PublishActions = ({
               id={menuId}
               className="animate-dropdown absolute top-[calc(100%+8px)] right-0 z-20 w-33 rounded border border-line bg-white"
             >
-              {canView && publishState.post && (
+              {canViewPost && viewPath && (
                 <LocalizedAnchor
                   ref={firstItemRef}
-                  href={getPostPath(publishState.post)}
+                  href={viewPath}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={toggle}
@@ -290,6 +311,8 @@ const PublishActions = ({
       )}
       {openDialog === 'publish' && draft && (
         <PublishDialog
+          kind={draft.kind}
+          projectVisibility={draft.projectVisibility}
           isRepublish={primary === 'republish'}
           initialVisibility={
             publishState.post?.visibility ?? DEFAULT_VISIBILITY
