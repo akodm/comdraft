@@ -4,7 +4,7 @@ import type { DateRange, ReportPeriod } from '@/lib/report/period';
 
 /**
  * GA4 Data API 로 방문 현황 조회 (comdraft GA4 속성)
- * - 합계: 어제·그제·최근 7일·그 전 7일을 이름 붙인 기간으로 한 번에 조회
+ * - 합계: 지난 7일·그 전 7일을 이름 붙인 기간으로 한 번에 조회
  * - 순위: 최근 7일 인기 페이지와 유입 경로 (상위 5개)
  * - 일별: 어드민 트래픽 그래프용 날짜별 합계
  */
@@ -27,8 +27,6 @@ export interface RankItem {
 }
 
 export interface TrafficSummary {
-  yesterday: TrafficTotals;
-  dayBefore: TrafficTotals;
   last7: TrafficTotals;
   prev7: TrafficTotals;
   topPages: RankItem[];
@@ -42,7 +40,7 @@ interface Ga4Report {
   }>;
 }
 
-const TOTAL_RANGE_NAMES = ['yesterday', 'dayBefore', 'last7', 'prev7'] as const;
+const TOTAL_RANGE_NAMES = ['last7', 'prev7'] as const;
 type TotalRangeName = (typeof TOTAL_RANGE_NAMES)[number];
 
 const toNumber = (value: string | undefined) => Number(value ?? 0) || 0;
@@ -127,8 +125,6 @@ export const fetchTrafficSummary = async (
 ): Promise<TrafficSummary> => {
   const ranges: Record<TotalRangeName, { startDate: string; endDate: string }> =
     {
-      yesterday: { startDate: period.yesterday, endDate: period.yesterday },
-      dayBefore: { startDate: period.dayBefore, endDate: period.dayBefore },
       last7: { startDate: period.last7.start, endDate: period.last7.end },
       prev7: { startDate: period.prev7.start, endDate: period.prev7.end },
     };

@@ -1,13 +1,15 @@
+import type { FirewallSummary } from '@/lib/report/firewall';
 import type { RankItem, TrafficSummary, TrafficTotals } from '@/lib/report/ga4';
 import type { DateRange, ReportPeriod } from '@/lib/report/period';
 import type { SearchSummary, SearchTotals } from '@/lib/report/search-console';
 
 /**
- * 일일 현황 보고 본문 (SNS 이메일, 일반 텍스트)
- * - 방문(GA4)·검색(Search Console)·서비스(운영 DB) 순서, 조회에 실패한 항목은 "조회 실패"로 적고 나머지는 그대로 보냄
+ * 주간 현황 보고 본문 (SNS 이메일, 일반 텍스트)
+ * - 방문(GA4)·검색(Search Console)·서비스(운영 DB)·방화벽(Vercel) 순서, 숫자 뒤 괄호는 그 전 주 대비
+ * - 조회에 실패한 항목은 "조회 실패"로 적고 나머지는 그대로 보냄
  */
 
-// 운영 DB 의 어제 하루 서비스 지표
+// 운영 DB 의 한 주 서비스 지표
 export interface ServiceStats {
   newUsers: number;
   generations: number;
@@ -16,11 +18,18 @@ export interface ServiceStats {
   publishedPosts: number;
 }
 
-export interface DailyReportInput {
+export interface WeeklyServiceStats {
+  last7: ServiceStats;
+  prev7: ServiceStats;
+}
+
+export interface WeeklyReportInput {
   period: ReportPeriod;
   traffic: TrafficSummary | null;
   search: SearchSummary | null;
-  service: ServiceStats | null;
+  service: WeeklyServiceStats | null;
+  // null 은 조회 실패, not_configured 는 토큰(VERCEL_REPORT_TOKEN)이 없음
+  firewall: FirewallSummary | 'not_configured' | null;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -34,7 +43,7 @@ const shortRange = ({ start, end }: DateRange) =>
 const weekday = (date: string) =>
   WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
 
-// 전일 대비 차이 (+1, -3, ±0)
+// 그 전 주 대비 차이 (+1, -3, ±0)
 const diff = (current: number, previous: number) => {
   const value = current - previous;
   return value === 0 ? '±0' : `${value > 0 ? '+' : ''}${value}`;
@@ -69,25 +78,15 @@ const trafficTotalsLine = (current: TrafficTotals, previous: TrafficTotals) =>
     `페이지뷰 ${current.pageViews} (${change(current.pageViews, previous.pageViews)})`,
   ].join(' · ');
 
-const trafficSection = (
-  period: ReportPeriod,
-  traffic: TrafficSummary | null,
-) => {
+const trafficSection = (traffic: TrafficSummary | null) => {
   if (!traffic) {
     return section('방문 (GA4)', [FAILED]);
   }
 
-  const { yesterday, dayBefore } = traffic;
-
-  return section(`방문 (GA4 · 어제 ${shortDate(period.yesterday)})`, [
-    [
-      `활성 사용자 ${yesterday.activeUsers} (전일 ${diff(yesterday.activeUsers, dayBefore.activeUsers)})`,
-      `세션 ${yesterday.sessions} (전일 ${diff(yesterday.sessions, dayBefore.sessions)})`,
-      `페이지뷰 ${yesterday.pageViews} (전일 ${diff(yesterday.pageViews, dayBefore.pageViews)})`,
-    ].join(' · '),
-    `최근 7일(${shortRange(period.last7)}): ${trafficTotalsLine(traffic.last7, traffic.prev7)}`,
-    `인기 페이지(7일): ${ranking(traffic.topPages)}`,
-    `유입 경로(7일): ${ranking(traffic.topSources)}`,
+  return section('방문 (GA4)', [
+    trafficTotalsLine(traffic.last7, traffic.prev7),
+    `인기 페이지: ${ranking(traffic.topPages)}`,
+    `유입 경로: ${ranking(traffic.topSources)}`,
   ]);
 };
 
@@ -109,41 +108,90 @@ const searchSection = (search: SearchSummary | null) => {
   }
 
   return section(
-    `검색 (Search Console · 확정된 최근 날짜 ${shortDate(search.latestDate)})`,
+    `검색 (Search Console · 확정된 최근 7일 ${shortRange(search.last7Range)})`,
     [
-      searchTotalsLine(search.latest),
-      `최근 7일(${shortRange(search.last7Range)}): ${searchTotalsLine(search.last7, search.prev7)}`,
-      `인기 검색어(7일, 노출): ${ranking(search.topQueries)}`,
+      searchTotalsLine(search.last7, search.prev7),
+      `인기 검색어(노출): ${ranking(search.topQueries)}`,
     ],
   );
 };
 
-const serviceSection = (period: ReportPeriod, service: ServiceStats | null) => {
+const serviceSection = (service: WeeklyServiceStats | null) => {
   if (!service) {
     return section('서비스 (운영 DB)', [FAILED]);
   }
 
-  return section(`서비스 (운영 DB · 어제 ${shortDate(period.yesterday)})`, [
+  const { last7: current, prev7: previous } = service;
+
+  return section('서비스 (운영 DB)', [
     [
-      `신규 가입 ${service.newUsers}`,
-      `AI 작성 요청 ${service.generations} (완료 ${service.completedGenerations} · 실패 ${service.failedGenerations})`,
-      `새 게시글 ${service.publishedPosts}`,
+      `신규 가입 ${current.newUsers} (${diff(current.newUsers, previous.newUsers)})`,
+      `AI 작성 요청 ${current.generations} (${diff(current.generations, previous.generations)}) (완료 ${current.completedGenerations} · 실패 ${current.failedGenerations})`,
+      `새 게시글 ${current.publishedPosts} (${diff(current.publishedPosts, previous.publishedPosts)})`,
     ].join(' · '),
   ]);
 };
 
-export const buildDailyReport = ({
+// 방화벽 동작 종류 (Vercel API 값 → 보고서 표기, 모르는 값은 그대로)
+const FIREWALL_ACTION_LABELS: Record<string, string> = {
+  rate_limit: '요청 수 제한',
+  bot_protection: '봇 차단',
+  ai_bots: 'AI 크롤러',
+  custom_rule: '맞춤 규칙',
+  owasp: '공격 패턴',
+  ip_block: 'IP 차단',
+  attack_mode: '공격 대응 모드',
+};
+
+const firewallLabel = (value: string) => FIREWALL_ACTION_LABELS[value] ?? value;
+
+const firewallSection = (firewall: WeeklyReportInput['firewall']) => {
+  const title = '방화벽 (Vercel)';
+
+  if (firewall === 'not_configured') {
+    return section(title, ['설정 없음 (VERCEL_REPORT_TOKEN)']);
+  }
+
+  if (!firewall) {
+    return section(title, [FAILED]);
+  }
+
+  const byType = Object.entries(firewall.byActionType)
+    .filter(([, count]) => count > 0)
+    .sort(([, a], [, b]) => b - a)
+    .map(([type, count]) => `${firewallLabel(type)} ${count}`);
+
+  if (firewall.total === 0) {
+    return section(title, ['처리 0건']);
+  }
+
+  const topIps = firewall.topIps
+    .map(
+      ({ ip, count, rules }) =>
+        `${ip} ${count}건 (${rules.map(firewallLabel).join(', ')})`,
+    )
+    .join(' · ');
+
+  return section(title, [
+    [`처리 ${firewall.total}건`, ...byType].join(' · '),
+    `많이 걸린 IP: ${topIps || EMPTY_RANKING}${firewall.truncated ? ' (상세 일부만 집계)' : ''}`,
+  ]);
+};
+
+export const buildWeeklyReport = ({
   period,
   traffic,
   search,
   service,
-}: DailyReportInput) => ({
+  firewall,
+}: WeeklyReportInput) => ({
   // SNS 이메일 제목은 100자 미만·줄바꿈 없이, 메일 앱 호환을 위해 ASCII 로만 씀
-  subject: `[comdraft] Daily report ${period.reportDate}`,
+  subject: `[comdraft] Weekly report ${period.last7.start}~${period.last7.end}`,
   message: [
-    `[comdraft] 일일 현황 · ${period.reportDate} (${weekday(period.reportDate)})`,
-    trafficSection(period, traffic),
+    `[comdraft] 주간 현황 · ${shortDate(period.last7.start)}(${weekday(period.last7.start)})~${shortDate(period.last7.end)}(${weekday(period.last7.end)}) · 괄호는 그 전 주 대비`,
+    trafficSection(traffic),
     searchSection(search),
-    serviceSection(period, service),
+    serviceSection(service),
+    firewallSection(firewall),
   ].join('\n\n'),
 });

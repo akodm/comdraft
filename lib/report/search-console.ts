@@ -8,7 +8,7 @@ import {
 
 /**
  * Search Console API 로 검색 성과 조회 (도메인 속성 comdraft.dev)
- * - 검색 데이터는 2~3일 늦게 확정되어 "어제" 대신 확정된 최근 날짜와 그날까지 7일을 보고
+ * - 검색 데이터는 2~3일 늦게 확정되어 지난주 대신 확정된 최근 날짜까지 7일을 보고
  * - 날짜별로 한 번 받아 최근 날짜·최근 7일·그 전 7일을 계산하고, 최근 7일 인기 검색어를 따로 조회
  */
 
@@ -117,7 +117,7 @@ export const fetchSearchSummary = async (
 ): Promise<SearchSummary> => {
   const byDate = await query(accessToken, {
     startDate: addDays(period.reportDate, -LOOKBACK_DAYS),
-    endDate: period.yesterday,
+    endDate: period.last7.end,
     dimensions: ['date'],
     rowLimit: LOOKBACK_DAYS + 1,
   });

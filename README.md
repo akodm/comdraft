@@ -97,8 +97,9 @@ pnpm dev                # http://localhost:3003
 | `SUPABASE_SECRET_KEY` | 서버 전용 Supabase 키 (Storage 업로드·삭제) |
 | `GENERATION_RUNNER` | AI 작성 실행기: `fake`(로컬 기본, 고정 결과) 또는 `lambda` |
 | `GENERATION_API_URL`, `GENERATION_AWS_REGION`, `GENERATION_AWS_ACCESS_KEY_ID`, `GENERATION_AWS_SECRET_ACCESS_KEY` | `lambda` 실행기일 때 API Gateway 호출 정보 |
-| `CRON_SECRET` | Vercel Schedules(주간 sitemap 갱신, 일일 현황 보고) 요청 확인 |
-| `GOOGLE_REPORT_CREDENTIALS`, `DAILY_REPORT_TOPIC_ARN` | 일일 현황 보고 (GA4·Search Console 조회용 서비스 계정, SNS 토픽) |
+| `CRON_SECRET` | Vercel Schedules(주간 sitemap 갱신, 주간 현황 보고) 요청 확인 |
+| `GOOGLE_REPORT_CREDENTIALS`, `DAILY_REPORT_TOPIC_ARN` | 주간 현황 보고 (매주 월요일 10시, GA4·Search Console 조회용 서비스 계정, SNS 토픽) |
+| `VERCEL_REPORT_TOKEN` | (선택) 주간 현황 보고의 방화벽 항목용 Vercel 토큰. comdraft 프로젝트로 제한해 만들고, 없으면 그 항목만 "설정 없음" |
 | `MODERATION_SECRET` | 게시글 검수 API(`POST /api/moderation/posts`) 인증 |
 | `ADMIN_PATH_KEY` | 어드민 주소 키 (`/[lang]/admin/<키>`), 영문·숫자·`-`·`_` 16자 이상. 없으면 어드민 전체 403 |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry 오류 보고 (comdraft 프로젝트). 비우면 보내지 않음 |

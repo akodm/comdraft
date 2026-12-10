@@ -7,10 +7,10 @@
       "path": "/api/cron/sitemap",
       "requestMethod": "GET"
     },
-    "daily-report": {
-      "schedule": "0 8 * * *",
+    "weekly-report": {
+      "schedule": "0 10 * * 1",
       "timezone": "Asia/Seoul",
-      "path": "/api/cron/daily-report",
+      "path": "/api/cron/weekly-report",
       "requestMethod": "GET"
     },
     "uploads-cleanup": {
