@@ -7,3 +7,7 @@ minimumReleaseAgeExclude:
 overrides:
   'undici@<6.29.1': ^6.29.1
   '@vercel/cli-config>zod': ^4.6.6
+  # Windows 전용 명령 실행 취약점 (@ai-sdk/mcp, @vercel/oidc 경로, 운영 서버는 Linux 라 해당 없지만 경고 정리)
+  'cross-spawn@<7.1.1': ^7.1.1
+  # 테스트 도구(happy-dom) 경로의 메모리 고갈 취약점
+  'ws@>=8.0.0 <8.23.0': ^8.23.1

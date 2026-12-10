@@ -170,6 +170,10 @@ const ComlogToggle = ({
 
         if (result.status === 'ok') {
           onEnabledChange(next);
+        } else if (result.status === 'rate_limited') {
+          setNotice(
+            t`짧은 시간에 너무 여러 번 바꿨습니다. 잠시 후 다시 시도해 주세요.`,
+          );
         } else if (result.status === 'github_unavailable') {
           setNotice(
             t`GitHub 에서 저장소 정보를 가져오지 못해 켜지 못했습니다. 잠시 후 다시 시도해 주세요.`,

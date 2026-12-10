@@ -30,6 +30,7 @@ import {
   parseAuthorDisplay,
   type AuthorDisplaySettings,
 } from '@/lib/posts/author-display';
+import { canUnpublishPost } from '@/lib/posts/moderation';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { createPostId } from '@/lib/posts/post-id';
 import { getPostPath } from '@/lib/posts/post-path';
@@ -261,6 +262,8 @@ export type UnpublishDraftResult =
   | { status: 'unpublished'; kind: DraftKind }
   // AI 작성 중이라 상태를 바꿀 수 없음
   | { status: 'locked' }
+  // 임시 조치된 글 (취소 후 다시 게시하면 조치가 풀려서 막음)
+  | { status: 'banned' }
   | { status: 'not_found' };
 
 /**
@@ -286,6 +289,20 @@ export async function unpublishDraft(
 
   const result = await db.transaction(
     async (tx): Promise<UnpublishDraftResult> => {
+      const [current] = await tx
+        .select({ bannedAt: post.bannedAt })
+        .from(post)
+        .where(and(eq(post.draftId, draftId), eq(post.userId, user.id)))
+        .for('update');
+
+      if (!current) {
+        return { status: 'not_found' };
+      }
+
+      if (!canUnpublishPost(current)) {
+        return { status: 'banned' };
+      }
+
       const deleted = await tx
         .delete(post)
         .where(and(eq(post.draftId, draftId), eq(post.userId, user.id)))

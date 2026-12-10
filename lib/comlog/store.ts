@@ -1,7 +1,8 @@
 import 'server-only';
 import { and, eq, isNull } from 'drizzle-orm';
 import { getAutoDraftRepo } from '@/lib/auto-draft/store';
-import { fetchRepoSnapshot } from '@/lib/comlog/github';
+import { fetchRepoPrivacy, fetchRepoSnapshot } from '@/lib/comlog/github';
+import { consumeComlogGithubCheck } from '@/lib/comlog/github-limit';
 import { buildInitialProject } from '@/lib/comlog/initial-project';
 import {
   buildProjectUpdate,
@@ -229,11 +230,14 @@ export async function refreshProjectRepoPrivacy(
   repositoryId: string,
 ): Promise<void> {
   try {
+    // 반복 호출로 설치 단위 GitHub 한도를 다 쓰지 않게, 한도를 넘으면 저장된 값으로 진행
+    if (!(await consumeComlogGithubCheck(userId))) return;
+
     const repo = await getAutoDraftRepo(userId, repositoryId);
 
     if (!repo) return;
 
-    const { isPrivate } = await fetchRepoSnapshot(repo);
+    const isPrivate = await fetchRepoPrivacy(repo);
 
     await refreshRepositoryPrivacy(repositoryId, isPrivate);
   } catch (error) {
