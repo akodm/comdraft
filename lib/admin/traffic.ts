@@ -20,7 +20,7 @@ dayjs.extend(timezone);
 
 /**
  * 어드민 사이트 트래픽 (GA4 일별 방문자·세션·페이지뷰)
- * - 일일 현황 보고와 같은 서비스 계정(GOOGLE_REPORT_CREDENTIALS)으로 조회
+ * - 주간 현황 보고와 같은 서비스 계정(GOOGLE_REPORT_CREDENTIALS)으로 조회
  * - GA4 호출 한도를 아끼려고 기간별 결과를 1시간 캐시 (비밀 키는 캐시 키에 넣지 않도록 캐시 안에서 읽음)
  */
 

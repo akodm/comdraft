@@ -1,6 +1,11 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { buildDailyReport } from '@/lib/report/format';
+import {
+  buildFirewallEventsUrl,
+  fetchFirewallSummary,
+  summarizeFirewallEvents,
+} from '@/lib/report/firewall';
+import { buildWeeklyReport } from '@/lib/report/format';
 import {
   groupPagePaths,
   parseGa4Daily,
@@ -16,32 +21,32 @@ import { getReportPeriod } from '@/lib/report/period';
 import { summarizeSearchDays } from '@/lib/report/search-console';
 import { buildSnsPublishBody, parseSnsRegion } from '@/lib/report/sns';
 
-// 한국 시간 11/17(화) 08:05 에 실행
-const NOW = new Date('2026-11-16T23:05:00Z');
+// 한국 시간 11/23(월) 10:05 에 실행
+const NOW = new Date('2026-11-23T01:05:00Z');
 
 describe('getReportPeriod', () => {
-  it('한국 시간 기준으로 오늘·어제와 최근 7일·그 전 7일을 정한다', () => {
+  it('한국 시간 기준으로 지난주(어제까지 7일)와 그 전 주를 정한다', () => {
     const period = getReportPeriod(NOW);
 
-    expect(period.reportDate).toBe('2026-11-17');
-    expect(period.yesterday).toBe('2026-11-16');
-    expect(period.dayBefore).toBe('2026-11-15');
-    expect(period.last7).toEqual({ start: '2026-11-10', end: '2026-11-16' });
-    expect(period.prev7).toEqual({ start: '2026-11-03', end: '2026-11-09' });
+    expect(period.reportDate).toBe('2026-11-23');
+    expect(period.last7).toEqual({ start: '2026-11-16', end: '2026-11-22' });
+    expect(period.prev7).toEqual({ start: '2026-11-09', end: '2026-11-15' });
   });
 
-  it('어제(한국 시간 하루)를 UTC 시각 범위로 돌려준다', () => {
-    const { yesterdayRange } = getReportPeriod(NOW);
+  it('두 주를 한국 시간 0시 기준 UTC 시각 범위로 돌려준다', () => {
+    const { last7Range, prev7Range } = getReportPeriod(NOW);
 
-    expect(yesterdayRange.start.toISOString()).toBe('2026-11-15T15:00:00.000Z');
-    expect(yesterdayRange.end.toISOString()).toBe('2026-11-16T15:00:00.000Z');
+    expect(last7Range.start.toISOString()).toBe('2026-11-15T15:00:00.000Z');
+    expect(last7Range.end.toISOString()).toBe('2026-11-22T15:00:00.000Z');
+    expect(prev7Range.start.toISOString()).toBe('2026-11-08T15:00:00.000Z');
+    expect(prev7Range.end.toISOString()).toBe('2026-11-15T15:00:00.000Z');
   });
 
   it('UTC 로는 아직 전날이어도 한국 날짜로 계산한다 (자정 직후)', () => {
     const period = getReportPeriod(new Date('2026-11-30T15:10:00Z'));
 
     expect(period.reportDate).toBe('2026-12-01');
-    expect(period.yesterday).toBe('2026-11-30');
+    expect(period.last7.end).toBe('2026-11-30');
   });
 });
 
@@ -331,12 +336,153 @@ describe('sns', () => {
   });
 });
 
-describe('buildDailyReport', () => {
+describe('summarizeFirewallEvents', () => {
+  const event = (
+    ip: string,
+    count: number,
+    ruleName: string | null,
+    actionType = 'rate_limit',
+  ) => ({
+    action: 'log',
+    action_type: actionType,
+    count,
+    public_ip: ip,
+    ruleName,
+  });
+
+  it('IP 별로 건수를 더하고 걸린 규칙을 모아 많은 순으로 자른다', () => {
+    const top = summarizeFirewallEvents(
+      [
+        event('1.1.1.1', 10, 'Page rate limit (log)'),
+        event('2.2.2.2', 30, null, 'bot_protection'),
+        event('1.1.1.1', 25, 'Page rate limit (log)'),
+        event('1.1.1.1', 1, null, 'bot_protection'),
+        event('3.3.3.3', 5, 'Page rate limit (log)'),
+      ],
+      2,
+    );
+
+    expect(top).toEqual([
+      {
+        ip: '1.1.1.1',
+        count: 36,
+        rules: ['Page rate limit (log)', 'bot_protection'],
+      },
+      { ip: '2.2.2.2', count: 30, rules: ['bot_protection'] },
+    ]);
+  });
+});
+
+describe('fetchFirewallSummary', () => {
+  const range = {
+    start: new Date('2026-11-15T15:00:00.000Z'),
+    end: new Date('2026-11-22T15:00:00.000Z'),
+  };
+
+  it('조회 주소에 프로젝트와 밀리초 시각 범위를 담는다', () => {
+    const url = new URL(
+      buildFirewallEventsUrl('/v1/security/firewall/events/summary', range),
+    );
+
+    expect(url.origin).toBe('https://api.vercel.com');
+    expect(url.searchParams.get('projectId')).toMatch(/^prj_/);
+    expect(url.searchParams.get('startTimestamp')).toBe(
+      String(range.start.getTime()),
+    );
+    expect(url.searchParams.get('endTimestamp')).toBe(
+      String(range.end.getTime()),
+    );
+  });
+
+  it('요약과 여러 페이지의 상세를 모아 토큰은 헤더로만 보낸다', async () => {
+    const calls: Array<{ url: string; auth: string | null }> = [];
+    const fakeFetch = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      calls.push({
+        url,
+        auth: new Headers(init?.headers).get('authorization'),
+      });
+
+      if (url.includes('/events/summary')) {
+        return Response.json({
+          total: 40,
+          blockingIps: 0,
+          challengingIps: 0,
+          other: 40,
+          byAction: { log: 40 },
+          byActionType: { rate_limit: 30, bot_protection: 10 },
+        });
+      }
+
+      const cursor = new URL(url).searchParams.get('cursor');
+      return Response.json(
+        cursor
+          ? {
+              actions: [
+                {
+                  action: 'log',
+                  action_type: 'bot_protection',
+                  count: 10,
+                  public_ip: '2.2.2.2',
+                  ruleName: null,
+                },
+              ],
+              pagination: { hasMore: false, next: null },
+            }
+          : {
+              actions: [
+                {
+                  action: 'log',
+                  action_type: 'rate_limit',
+                  count: 30,
+                  public_ip: '1.1.1.1',
+                  ruleName: 'Page rate limit (log)',
+                },
+              ],
+              pagination: { hasMore: true, next: 'page-2' },
+            },
+      );
+    };
+
+    const summary = await fetchFirewallSummary(
+      'test-token',
+      range,
+      fakeFetch as typeof fetch,
+    );
+
+    expect(summary).toEqual({
+      total: 40,
+      byActionType: { rate_limit: 30, bot_protection: 10 },
+      topIps: [
+        { ip: '1.1.1.1', count: 30, rules: ['Page rate limit (log)'] },
+        { ip: '2.2.2.2', count: 10, rules: ['bot_protection'] },
+      ],
+      truncated: false,
+    });
+    expect(calls).toHaveLength(3);
+    expect(calls.every((call) => call.auth === 'Bearer test-token')).toBe(true);
+    expect(calls.some((call) => call.url.includes('test-token'))).toBe(false);
+  });
+
+  it('응답이 실패면 상태 코드만 담은 오류를 낸다', async () => {
+    const fakeFetch = async () => new Response('nope', { status: 403 });
+
+    await expect(
+      fetchFirewallSummary('secret-token', range, fakeFetch as typeof fetch),
+    ).rejects.toThrow(/403/);
+    await expect(
+      fetchFirewallSummary('secret-token', range, fakeFetch as typeof fetch),
+    ).rejects.not.toThrow(/secret-token/);
+  });
+});
+
+describe('buildWeeklyReport', () => {
   const period = getReportPeriod(NOW);
 
   const traffic = {
-    yesterday: { activeUsers: 22, sessions: 22, pageViews: 37 },
-    dayBefore: { activeUsers: 21, sessions: 25, pageViews: 37 },
     last7: { activeUsers: 115, sessions: 120, pageViews: 300 },
     prev7: { activeUsers: 100, sessions: 100, pageViews: 250 },
     topPages: [
@@ -347,81 +493,132 @@ describe('buildDailyReport', () => {
   };
 
   const search = {
-    latestDate: '2026-11-14',
+    latestDate: '2026-11-20',
     latest: { clicks: 0, impressions: 0, ctr: 0, position: null },
-    last7Range: { start: '2026-11-08', end: '2026-11-14' },
+    last7Range: { start: '2026-11-14', end: '2026-11-20' },
     last7: { clicks: 1, impressions: 3, ctr: 1 / 3, position: 12.34 },
     prev7: { clicks: 0, impressions: 0, ctr: 0, position: null },
     topQueries: [{ label: 'comdraft', value: 3 }],
   };
 
   const service = {
-    newUsers: 2,
-    generations: 5,
-    completedGenerations: 4,
-    failedGenerations: 1,
-    publishedPosts: 1,
+    last7: {
+      newUsers: 2,
+      generations: 5,
+      completedGenerations: 4,
+      failedGenerations: 1,
+      publishedPosts: 1,
+    },
+    prev7: {
+      newUsers: 1,
+      generations: 7,
+      completedGenerations: 7,
+      failedGenerations: 0,
+      publishedPosts: 1,
+    },
   };
 
-  it('제목은 ASCII 로 날짜를 담는다 (SNS 이메일 제목 제약)', () => {
-    const { subject } = buildDailyReport({ period, traffic, search, service });
+  const firewall = {
+    total: 40,
+    byActionType: { rate_limit: 30, bot_protection: 10 },
+    topIps: [
+      { ip: '1.1.1.1', count: 30, rules: ['Page rate limit (log)'] },
+      { ip: '2.2.2.2', count: 10, rules: ['bot_protection'] },
+    ],
+    truncated: false,
+  };
 
-    expect(subject).toBe('[comdraft] Daily report 2026-11-17');
+  const input = { period, traffic, search, service, firewall };
+
+  it('제목은 ASCII 로 지난주 기간을 담는다 (SNS 이메일 제목 제약)', () => {
+    const { subject } = buildWeeklyReport(input);
+
+    expect(subject).toBe('[comdraft] Weekly report 2026-11-16~2026-11-22');
     expect(/^[\x20-\x7e]+$/.test(subject)).toBe(true);
   });
 
-  it('방문·검색·서비스 현황을 전일·지난 7일과 비교해 적는다', () => {
-    const { message } = buildDailyReport({ period, traffic, search, service });
-
-    expect(message).toContain('[comdraft] 일일 현황 · 2026-11-17 (화)');
-    expect(message).toContain('■ 방문 (GA4 · 어제 11/16)');
-    expect(message).toContain('활성 사용자 22 (전일 +1)');
-    expect(message).toContain('세션 22 (전일 -3)');
-    expect(message).toContain('페이지뷰 37 (전일 ±0)');
-    expect(message).toContain('최근 7일(11/10~11/16): 사용자 115 (+15%)');
-    expect(message).toContain('인기 페이지(7일): /ko 18 · /ko/posts 9');
-    expect(message).toContain('유입 경로(7일): google 10');
+  it('방문·검색·서비스를 지난주와 그 전 주로 비교해 적는다', () => {
+    const { message } = buildWeeklyReport(input);
 
     expect(message).toContain(
-      '■ 검색 (Search Console · 확정된 최근 날짜 11/14)',
+      '[comdraft] 주간 현황 · 11/16(월)~11/22(일) · 괄호는 그 전 주 대비',
     );
-    expect(message).toContain('클릭 0 · 노출 0 · CTR 0.0% · 평균 순위 -');
+    expect(message).toContain('■ 방문 (GA4)');
     expect(message).toContain(
-      '최근 7일(11/08~11/14): 클릭 1 (신규) · 노출 3 (신규) · CTR 33.3% · 평균 순위 12.3',
+      '사용자 115 (+15%) · 세션 120 (+20%) · 페이지뷰 300 (+20%)',
     );
-    // 클릭이 적은 초기에는 노출 수로 순위를 보여 줌
-    expect(message).toContain('인기 검색어(7일, 노출): comdraft 3');
+    expect(message).toContain('인기 페이지: /ko 18 · /ko/posts 9');
+    expect(message).toContain('유입 경로: google 10');
 
-    expect(message).toContain('■ 서비스 (운영 DB · 어제 11/16)');
     expect(message).toContain(
-      '신규 가입 2 · AI 작성 요청 5 (완료 4 · 실패 1) · 새 게시글 1',
+      '■ 검색 (Search Console · 확정된 최근 7일 11/14~11/20)',
+    );
+    expect(message).toContain(
+      '클릭 1 (신규) · 노출 3 (신규) · CTR 33.3% · 평균 순위 12.3',
+    );
+    expect(message).toContain('인기 검색어(노출): comdraft 3');
+
+    expect(message).toContain('■ 서비스 (운영 DB)');
+    expect(message).toContain(
+      '신규 가입 2 (+1) · AI 작성 요청 5 (-2) (완료 4 · 실패 1) · 새 게시글 1 (±0)',
     );
   });
 
+  it('방화벽이 처리한 건수와 많이 걸린 IP 를 적는다', () => {
+    const { message } = buildWeeklyReport(input);
+
+    expect(message).toContain('■ 방화벽 (Vercel)');
+    expect(message).toContain('처리 40건 · 요청 수 제한 30 · 봇 차단 10');
+    expect(message).toContain(
+      '많이 걸린 IP: 1.1.1.1 30건 (Page rate limit (log)) · 2.2.2.2 10건 (봇 차단)',
+    );
+  });
+
+  it('방화벽 기록이 없으면 0건, 토큰이 없으면 설정 안내를 적는다', () => {
+    expect(
+      buildWeeklyReport({
+        ...input,
+        firewall: { total: 0, byActionType: {}, topIps: [], truncated: false },
+      }).message,
+    ).toContain('■ 방화벽 (Vercel)\n처리 0건');
+    expect(
+      buildWeeklyReport({ ...input, firewall: 'not_configured' }).message,
+    ).toContain('■ 방화벽 (Vercel)\n설정 없음 (VERCEL_REPORT_TOKEN)');
+  });
+
+  it('상세가 너무 많아 다 받지 못하면 IP 순위가 일부라고 적는다', () => {
+    const { message } = buildWeeklyReport({
+      ...input,
+      firewall: { ...firewall, truncated: true },
+    });
+
+    expect(message).toContain('(상세 일부만 집계)');
+  });
+
   it('조회에 실패한 항목은 조회 실패로 적고 나머지는 그대로 보낸다', () => {
-    const { message } = buildDailyReport({
-      period,
+    const { message } = buildWeeklyReport({
+      ...input,
       traffic: null,
-      search,
       service: null,
+      firewall: null,
     });
 
     expect(message).toContain('■ 방문 (GA4)\n조회 실패');
     expect(message).toContain('■ 서비스 (운영 DB)\n조회 실패');
+    expect(message).toContain('■ 방화벽 (Vercel)\n조회 실패');
     expect(message).toContain(
-      '■ 검색 (Search Console · 확정된 최근 날짜 11/14)',
+      '■ 검색 (Search Console · 확정된 최근 7일 11/14~11/20)',
     );
   });
 
   it('순위 목록이 비면 아직 없음, 검색 데이터가 없으면 안내 문구', () => {
-    const { message } = buildDailyReport({
-      period,
+    const { message } = buildWeeklyReport({
+      ...input,
       traffic: { ...traffic, topPages: [], topSources: [] },
       search: { ...search, latestDate: null, topQueries: [] },
-      service,
     });
 
-    expect(message).toContain('인기 페이지(7일): 아직 없음');
+    expect(message).toContain('인기 페이지: 아직 없음');
     expect(message).toContain(
       '■ 검색 (Search Console)\n아직 검색 데이터가 없습니다',
     );

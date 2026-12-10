@@ -4,18 +4,16 @@ import { db } from '@/lib/db';
 import { draftPrompt, post, user } from '@/lib/db/schema';
 import { regularPostCondition } from '@/lib/posts/kind';
 import type { ServiceStats } from '@/lib/report/format';
+import type { TimeRange } from '@/lib/report/period';
 
 /**
- * 운영 DB 의 어제 하루 서비스 지표 (한국 시간 하루를 UTC 시각 범위로 받음)
+ * 운영 DB 의 기간별 서비스 지표 (한국 시간 기간을 UTC 시각 범위로 받음)
  * - 신규 가입, AI 작성 요청(완료·실패), 처음 게시한 글 수 (다시 게시는 세지 않음)
  */
 export const fetchServiceStats = async ({
   start,
   end,
-}: {
-  start: Date;
-  end: Date;
-}): Promise<ServiceStats> => {
+}: TimeRange): Promise<ServiceStats> => {
   const createdIn = and(
     gte(draftPrompt.createdAt, start),
     lt(draftPrompt.createdAt, end),

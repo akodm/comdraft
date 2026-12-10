@@ -1,7 +1,7 @@
 import { AwsClient } from 'aws4fetch';
 
 /**
- * AWS SNS 토픽 발행 (일일 현황 보고 이메일)
+ * AWS SNS 토픽 발행 (주간 현황 보고 이메일)
  * - 작성 Lambda 를 호출하는 invoker IAM 사용자 키를 그대로 사용 (이 토픽 sns:Publish 권한만 있음)
  * - 이메일 구독은 본문을 일반 텍스트로 받음
  */
