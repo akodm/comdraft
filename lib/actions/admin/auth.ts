@@ -10,6 +10,7 @@ import {
   requireAdminRequest,
 } from '@/lib/admin/guard';
 import {
+  buildLoginFailureLog,
   classifyUnreserved,
   evaluateLogin,
   isIpOverLimit,
@@ -144,6 +145,14 @@ export async function loginAdmin(
 
   if (isIpOverLimit(await reserveLoginIpAttempt(ipAddress))) {
     await verifyPassword(password, null);
+    await logAdminAction(
+      buildLoginFailureLog({
+        adminId: null,
+        loginId,
+        ipAddress,
+        reason: 'ip_limited',
+      }),
+    );
 
     return { error: 'invalid' };
   }
@@ -156,7 +165,19 @@ export async function loginAdmin(
   const outcome = evaluateLogin(attempt.reservation, passwordOk);
 
   if (outcome.kind !== 'ok' || attempt.adminId === null) {
-    return { error: outcome.kind === 'locked' ? 'locked' : 'invalid' };
+    const reason = outcome.kind === 'locked' ? 'locked' : 'invalid';
+
+    // 실패도 감사 기록에 남김 (무차별 대입 추적용, 비밀번호는 남기지 않음)
+    await logAdminAction(
+      buildLoginFailureLog({
+        adminId: attempt.adminId,
+        loginId,
+        ipAddress,
+        reason,
+      }),
+    );
+
+    return { error: reason };
   }
 
   const adminId = attempt.adminId;

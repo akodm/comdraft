@@ -10,6 +10,7 @@ import {
   updateComlogProject,
   type ComlogProjectPatch,
 } from '@/lib/comlog/store';
+import { consumeComlogGithubCheck } from '@/lib/comlog/github-limit';
 import { isProjectPatch } from '@/lib/comlog/patch';
 import { revalidateComlogPages } from '@/lib/comlog/revalidate';
 import { reportError } from '@/lib/observability/report-error';
@@ -17,7 +18,7 @@ import { getStudioRepository } from '@/lib/studio/queries';
 
 export type ToggleComlogResult =
   | { status: 'ok'; enabled: boolean }
-  | { status: 'not_found' | 'github_unavailable' };
+  | { status: 'not_found' | 'github_unavailable' | 'rate_limited' };
 
 /**
  * 저장소 설정: comlog 켜기/끄기
@@ -36,6 +37,11 @@ export async function toggleComlog(
   }
 
   if (enabled) {
+    // 켤 때마다 GitHub 저장소 정보를 다시 읽으므로 반복 토글로 설치 단위 한도를 다 쓰지 않게 제한
+    if (!(await consumeComlogGithubCheck(user.id))) {
+      return { status: 'rate_limited' };
+    }
+
     try {
       await enableComlog(user.id, repository.id);
     } catch (error) {

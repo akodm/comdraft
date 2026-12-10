@@ -97,3 +97,38 @@ export function evaluateLogin(
 export function isIpOverLimit(count: number): boolean {
   return count > IP_FAILURE_LIMIT;
 }
+
+// 로그인 실패 사유 (ip_limited: 같은 IP 의 실패가 너무 많아 비교 전에 막음)
+export type LoginFailureReason = 'invalid' | 'locked' | 'ip_limited';
+
+// 로그 칸이 지나치게 커지지 않게 로그인 id 는 앞부분만 남김
+const MAX_LOGGED_LOGIN_ID_LENGTH = 64;
+
+/**
+ * 로그인 실패 감사 기록 (무차별 대입 추적용)
+ * - 비밀번호는 입력으로 받지 않음 (실수로라도 기록되지 않게)
+ * - 없는 계정이면 adminId 없이 남김
+ */
+export function buildLoginFailureLog({
+  adminId,
+  loginId,
+  ipAddress,
+  reason,
+}: {
+  adminId: string | null;
+  loginId: string;
+  ipAddress: string | null;
+  reason: LoginFailureReason;
+}) {
+  return {
+    adminId,
+    action: 'auth.login_failed' as const,
+    targetType: 'admin_account',
+    targetId: adminId ?? undefined,
+    detail: {
+      reason,
+      loginId: loginId.slice(0, MAX_LOGGED_LOGIN_ID_LENGTH),
+      ipAddress,
+    },
+  };
+}

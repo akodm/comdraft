@@ -11,6 +11,7 @@ import {
   type ComlogProjectRow,
   type ComlogProjectStatus,
 } from '@/lib/db/schema/comlog';
+import { isUuid } from '@/lib/images/rules';
 import { parseAuthorDisplay } from '@/lib/posts/author-display';
 import { createPostSlug } from '@/lib/posts/post-path';
 import { normalizeTag } from '@/lib/posts/tags';
@@ -188,7 +189,8 @@ export function buildProjectUpdate(
   }
 
   if (patch.coverImageId !== undefined) {
-    if (patch.coverImageId !== null && typeof patch.coverImageId !== 'string') {
+    // 이미지 id 는 UUID (빈 문자열 등은 소유 확인을 건너뛰고 DB 오류가 나므로 여기서 거부)
+    if (patch.coverImageId !== null && !isUuid(patch.coverImageId)) {
       return null;
     }
 

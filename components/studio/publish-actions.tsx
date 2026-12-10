@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
@@ -109,6 +109,8 @@ const PublishActions = ({
   const [content, setContent] = useState({ blankCount: 0, hasNoTitle: false });
   const [failure, setFailure] = useState<PublishFailure | null>(null);
   const [hasUnpublishError, setHasUnpublishError] = useState(false);
+  // 임시 조치된 글이라 게시 취소가 막힘 (일반 실패와 안내 문구가 다름)
+  const [isUnpublishBanned, setIsUnpublishBanned] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
   const publishState = resolvePublishState(
@@ -211,6 +213,7 @@ const PublishActions = ({
 
     setIsPending(true);
     setHasUnpublishError(false);
+    setIsUnpublishBanned(false);
 
     try {
       const result = await unpublishDraft(repositoryId, draft.id);
@@ -218,6 +221,11 @@ const PublishActions = ({
       if (result.status === 'unpublished') {
         setDraftPublishState(draft.id, { status: 'draft', post: null });
         setOpenDialog(null);
+        return;
+      }
+
+      if (result.status === 'banned') {
+        setIsUnpublishBanned(true);
         return;
       }
 
@@ -229,6 +237,22 @@ const PublishActions = ({
       setIsPending(false);
     }
   };
+
+  // 게시 취소 확인 창의 오류 문구 (임시 조치로 막힌 경우와 일반 실패를 구분)
+  let unpublishError: ReactNode;
+
+  if (isUnpublishBanned) {
+    unpublishError = (
+      <Trans>
+        임시 조치된 글은 게시를 취소할 수 없습니다. 조치에 대한 문의는
+        운영자에게 해 주세요.
+      </Trans>
+    );
+  } else if (hasUnpublishError) {
+    unpublishError = (
+      <Trans>게시를 취소하지 못했습니다. 다시 시도해주세요.</Trans>
+    );
+  }
 
   return (
     <>
@@ -292,6 +316,7 @@ const PublishActions = ({
                   onClick={() => {
                     toggle();
                     setHasUnpublishError(false);
+                    setIsUnpublishBanned(false);
                     setOpenDialog('unpublish');
                   }}
                   className="flex h-11 w-full items-center gap-2.5 rounded px-3.5 text-left text-[13px] leading-[normal] text-danger outline-none hover:bg-surface focus:bg-surface"
@@ -338,11 +363,7 @@ const PublishActions = ({
           confirmLabel={t`게시 취소`}
           tone="danger"
           isPending={isPending}
-          error={
-            hasUnpublishError ? (
-              <Trans>게시를 취소하지 못했습니다. 다시 시도해주세요.</Trans>
-            ) : undefined
-          }
+          error={unpublishError}
           onConfirm={() => void handleUnpublish()}
           onClose={closeDialog}
         />

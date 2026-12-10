@@ -23,6 +23,19 @@ describe('buildProjectUpdate', () => {
     ).not.toBeNull();
   });
 
+  it('대표 이미지는 UUID 이거나 null 만 받음 (빈 값·다른 형식은 거부)', () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+
+    expect(buildProjectUpdate(current, { coverImageId: id })).toEqual({
+      coverImageId: id,
+    });
+    expect(buildProjectUpdate(current, { coverImageId: null })).toEqual({
+      coverImageId: null,
+    });
+    expect(buildProjectUpdate(current, { coverImageId: '' })).toBeNull();
+    expect(buildProjectUpdate(current, { coverImageId: 'abc' })).toBeNull();
+  });
+
   it('소개는 2000자까지', () => {
     expect(buildProjectUpdate(current, { intro: 'a'.repeat(2001) })).toBeNull();
     expect(buildProjectUpdate(current, { intro: '' })).toEqual({ intro: '' });

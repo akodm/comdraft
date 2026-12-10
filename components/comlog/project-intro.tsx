@@ -113,7 +113,8 @@ const ProjectIntro = ({ project, isOwner }: ProjectIntroProps) => {
             <a
               href={project.demoUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              // 사용자가 넣은 외부 링크라 검색 엔진에 추천 링크로 넘기지 않음 (스팸 방지)
+              rel="noopener noreferrer nofollow ugc"
               className={LINK_CLASS}
             >
               <ExternalLink

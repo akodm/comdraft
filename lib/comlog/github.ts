@@ -29,3 +29,14 @@ export async function fetchRepoSnapshot(
     languages: languages.data,
   };
 }
+
+// 저장소 공개 여부만 (언어 목록까지 읽는 fetchRepoSnapshot 보다 GitHub 호출이 하나 적음)
+export async function fetchRepoPrivacy(repo: AutoDraftRepo): Promise<boolean> {
+  const octokit = await getInstallationOctokit(repo.installationId);
+  const { data } = await octokit.request('GET /repos/{owner}/{repo}', {
+    owner: repo.owner,
+    repo: repo.name,
+  });
+
+  return data.private;
+}

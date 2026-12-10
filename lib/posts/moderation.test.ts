@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canUnpublishPost,
   MAX_BAN_REASON_LENGTH,
   parseModerationRequest,
 } from '@/lib/posts/moderation';
@@ -79,5 +80,15 @@ describe('parseModerationRequest comlog 회차 주소', () => {
         reason: 'x',
       }),
     ).toEqual({ postId: 'aB3dE5gH7j', action: 'ban', reason: 'x' });
+  });
+});
+
+describe('canUnpublishPost', () => {
+  it('정상 게시글은 게시를 취소할 수 있음', () => {
+    expect(canUnpublishPost({ bannedAt: null })).toBe(true);
+  });
+
+  it('임시 조치된 게시글은 게시 취소를 막음 (취소 후 다시 게시하면 조치가 풀리므로)', () => {
+    expect(canUnpublishPost({ bannedAt: new Date() })).toBe(false);
   });
 });

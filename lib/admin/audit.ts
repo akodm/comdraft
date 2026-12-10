@@ -6,11 +6,13 @@ import type { AdminAction } from '@/lib/admin/roles';
 export type AdminLogAction =
   | AdminAction
   | 'auth.login'
+  | 'auth.login_failed'
   | 'auth.password'
   | 'auth.logout';
 
 export interface AdminActionLogInput {
-  adminId: string;
+  // 없는 계정으로 로그인에 실패한 기록은 null
+  adminId: string | null;
   action: AdminLogAction;
   targetType: string;
   targetId?: string;

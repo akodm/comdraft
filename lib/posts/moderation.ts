@@ -73,3 +73,11 @@ export const parseModerationRequest = (
 
   return { postId, action, reason: trimmed };
 };
+
+/**
+ * 게시 취소 가능 여부
+ * - 임시 조치된 글은 막음: 게시 취소는 게시글 행을 지우므로, 다시 게시하면 조치 없는 새 행이 생겨 조치가 풀림
+ * - 조치 해제는 검수 API(unban)나 어드민에서만
+ */
+export const canUnpublishPost = (post: { bannedAt: Date | null }): boolean =>
+  post.bannedAt === null;

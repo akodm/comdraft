@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildLoginFailureLog,
   classifyUnreserved,
   evaluateLogin,
   IP_FAILURE_LIMIT,
@@ -97,5 +98,37 @@ describe('isIpOverLimit', () => {
     expect(isIpOverLimit(IP_FAILURE_LIMIT)).toBe(false);
     expect(isIpOverLimit(IP_FAILURE_LIMIT + 1)).toBe(true);
     expect(isIpOverLimit(1)).toBe(false);
+  });
+});
+
+describe('buildLoginFailureLog', () => {
+  it('실패 사유·로그인 id·IP 를 남기고 비밀번호는 받지도 남기지도 않음', () => {
+    expect(
+      buildLoginFailureLog({
+        adminId: 'a1',
+        loginId: 'admin',
+        ipAddress: '1.2.3.4',
+        reason: 'locked',
+      }),
+    ).toEqual({
+      adminId: 'a1',
+      action: 'auth.login_failed',
+      targetType: 'admin_account',
+      targetId: 'a1',
+      detail: { reason: 'locked', loginId: 'admin', ipAddress: '1.2.3.4' },
+    });
+  });
+
+  it('없는 계정이면 adminId 없이, 아주 긴 로그인 id 는 64자로 자름', () => {
+    const log = buildLoginFailureLog({
+      adminId: null,
+      loginId: 'x'.repeat(500),
+      ipAddress: null,
+      reason: 'invalid',
+    });
+
+    expect(log.adminId).toBeNull();
+    expect(log.targetId).toBeUndefined();
+    expect(log.detail.loginId).toHaveLength(64);
   });
 });
