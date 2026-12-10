@@ -84,15 +84,16 @@ pnpm dev                # http://localhost:3003
 
 ### 환경 변수
 
-`.env.development`(로컬)와 `.env.production`(운영 마이그레이션용)에 둡니다. 값은 저장소에 올리지 않습니다.
+견본은 [`.env.example`](.env.example) 에 있습니다. 복사해서 `.env.development`(로컬)를 만들고, 운영 값은 Vercel 환경 변수에 둡니다(`.env.production` 은 로컬에서 운영 마이그레이션을 돌릴 때만 씀). 값은 저장소에 올리지 않습니다.
 
 | 변수 | 설명 |
 | --- | --- |
 | `DATABASE_URL` | 앱이 쓰는 Postgres 주소 |
 | `DATABASE_MIGRATION_URL` | 마이그레이션용 Postgres 주소 |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Better Auth 설정 |
-| `GITHUB_APP_ID`, `GITHUB_APP_NAME`, `GITHUB_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_SECRET_KEY`, `GITHUB_PUBLIC_LINK` | GitHub App 과 OAuth |
-| `HOMEPAGE_URL`, `REDIRECT_URL`, `SETUP_URL` | GitHub App 콜백과 서비스 주소 |
+| `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_SECRET_KEY`, `GITHUB_PUBLIC_LINK` | GitHub App 과 OAuth |
+| `REDIRECT_URL` | GitHub 로그인 콜백 주소 (GitHub App 의 Callback URL 과 같은 값) |
+| `GITHUB_WEBHOOK_SECRET` | GitHub App 웹훅 서명 검증 |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase 공개 주소와 키 (Realtime 수신, 이미지 업로드) |
 | `SUPABASE_SECRET_KEY` | 서버 전용 Supabase 키 (Storage 업로드·삭제) |
 | `GENERATION_RUNNER` | AI 작성 실행기: `fake`(로컬 기본, 고정 결과) 또는 `lambda` |
@@ -102,6 +103,7 @@ pnpm dev                # http://localhost:3003
 | `VERCEL_REPORT_TOKEN` | (선택) 주간 현황 보고의 방화벽 항목용 Vercel 토큰. comdraft 프로젝트로 제한해 만들고, 없으면 그 항목만 "설정 없음" |
 | `MODERATION_SECRET` | 게시글 검수 API(`POST /api/moderation/posts`) 인증 |
 | `ADMIN_PATH_KEY` | 어드민 주소 키 (`/[lang]/admin/<키>`), 영문·숫자·`-`·`_` 16자 이상. 없으면 어드민 전체 403 |
+| `ANTHROPIC_API_KEY`, `DOPUS_APPROVAL_SECRET` | 어드민 AI 에이전트(dopus) 모델 호출 키와 승인 서명 키 |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry 오류 보고 (comdraft 프로젝트). 비우면 보내지 않음 |
 | `SENTRY_AUTH_TOKEN` | (선택, 빌드 때만) 소스맵 업로드용 Sentry 토큰. 없으면 업로드 없이 빌드 |
 
