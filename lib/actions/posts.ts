@@ -36,6 +36,7 @@ import { createPostId } from '@/lib/posts/post-id';
 import { getPostPath } from '@/lib/posts/post-path';
 import { buildPostValues, parsePostVisibility } from '@/lib/posts/post-values';
 import { normalizeTags } from '@/lib/posts/tags';
+import { writeOriginalTranslation } from '@/lib/posts/translation-store';
 import type { DraftKind } from '@/lib/studio/options';
 import { parseDraftDocument } from '@/lib/studio/draft-content';
 import { getDraftKind, isOwnedDraft } from '@/lib/studio/queries';
@@ -197,22 +198,24 @@ export async function publishDraft(
         })
         .returning({
           id: post.id,
-          slug: post.slug,
           visibility: post.visibility,
         });
+
+      // 언어별 본문의 원문 행 (공개 화면은 이 행을 읽음, 위의 옛 칸은 1단계 동안 되돌리기용으로 같이 씀)
+      await writeOriginalTranslation(tx, published.id, values);
 
       await markImagesUsed(tx, user.id, [previous, content, values.content]);
 
       return {
         status: 'published',
         id: published.id,
-        slug: published.slug,
+        slug: values.slug,
         title,
         visibility: published.visibility,
         // 회차는 프로젝트 주소 아래 (위에서 프로젝트가 있음을 확인함)
         path: project
-          ? getComlogEntryPath(project, published)
-          : getPostPath(published),
+          ? getComlogEntryPath(project, { ...published, slug: values.slug })
+          : getPostPath({ id: published.id, slug: values.slug }),
       };
     },
   );

@@ -1,6 +1,6 @@
 import 'server-only';
 import { requireAdmin } from '@/lib/admin/guard';
-import { and, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, exists, gte, ilike, or, sql } from 'drizzle-orm';
 import { ADMIN_PAGE_SIZE } from '@/lib/admin/pagination';
 import {
   type DailyViews,
@@ -13,7 +13,13 @@ import { escapeLike } from '@/lib/admin/search';
 import { db } from '@/lib/db';
 import { adminAccount, adminActionLog } from '@/lib/db/schema/admin';
 import { user } from '@/lib/db/schema/auth';
-import { post, postView, POST_VISIBILITIES } from '@/lib/db/schema/post';
+import {
+  post,
+  postTranslation,
+  postView,
+  POST_VISIBILITIES,
+} from '@/lib/db/schema/post';
+import { originalTranslationOf } from '@/lib/posts/translation-sql';
 import type { PostVisibility } from '@/lib/db/schema/post';
 import { LOCALES } from '@/lib/i18n/config';
 import type { Locale } from '@/lib/i18n/config';
@@ -76,7 +82,18 @@ export const listPosts = async ({
     adminKindCondition(kind),
     term
       ? or(
-          ilike(post.title, pattern),
+          // 제목은 모든 언어 행에서 찾음 (번역 제목으로도 찾을 수 있게)
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(postTranslation)
+              .where(
+                and(
+                  eq(postTranslation.postId, post.id),
+                  ilike(postTranslation.title, pattern),
+                ),
+              ),
+          ),
           ilike(user.email, pattern),
           ilike(user.githubLogin, pattern),
         )
@@ -94,7 +111,8 @@ export const listPosts = async ({
     db
       .select({
         id: post.id,
-        title: post.title,
+        // 원문 제목 (원문 행이 없는 글은 보정 전이라 빈 제목)
+        title: sql<string>`coalesce(${postTranslation.title}, '')`,
         visibility: post.visibility,
         locale: post.locale,
         publishedAt: post.publishedAt,
@@ -105,6 +123,7 @@ export const listPosts = async ({
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.userId))
+      .leftJoin(postTranslation, originalTranslationOf())
       .where(where)
       .orderBy(desc(post.publishedAt), desc(post.id))
       .limit(ADMIN_PAGE_SIZE)
@@ -148,8 +167,9 @@ export const getPostDetail = async (
   const [found] = await db
     .select({
       id: post.id,
-      title: post.title,
-      slug: post.slug,
+      // 원문 행 (원문 행이 없는 글은 보정 전이라 빈 값)
+      title: sql<string>`coalesce(${postTranslation.title}, '')`,
+      slug: sql<string>`coalesce(${postTranslation.slug}, '')`,
       visibility: post.visibility,
       locale: post.locale,
       publishedAt: post.publishedAt,
@@ -164,6 +184,7 @@ export const getPostDetail = async (
     })
     .from(post)
     .innerJoin(user, eq(user.id, post.userId))
+    .leftJoin(postTranslation, originalTranslationOf())
     .where(eq(post.id, postId))
     .limit(1);
 

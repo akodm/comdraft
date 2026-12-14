@@ -2,7 +2,13 @@ import 'server-only';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { db } from '@/lib/db';
-import { comlogProject, draft, image, post } from '@/lib/db/schema';
+import {
+  comlogProject,
+  draft,
+  image,
+  post,
+  postTranslation,
+} from '@/lib/db/schema';
 import {
   collectOwnImagePaths,
   excludeProtectedImages,
@@ -169,6 +175,11 @@ const findReferencedPaths = async (
       select 1 from ${post}
       where ${post.userId} = ${userId} ${otherPost}
         and position(candidate.path in ${post.content}::text) > 0
+    ) or exists (
+      select 1 from ${postTranslation}
+      join ${post} on ${post.id} = ${postTranslation.postId}
+      where ${post.userId} = ${userId} ${otherPost}
+        and position(candidate.path in ${postTranslation.content}::text) > 0
     )
   `);
 
@@ -224,8 +235,20 @@ export const cleanupDraftImages = async (
     return;
   }
 
+  // 그 초안 게시글의 모든 언어 본문 (원문과 번역 모두 사용 중으로 셈)
+  const translations = await db
+    .select({ content: postTranslation.content })
+    .from(postTranslation)
+    .innerJoin(post, eq(post.id, postTranslation.postId))
+    .where(eq(post.draftId, draftId));
+
   const usedPaths = collectOwnImagePaths(
-    [row.draftContent, row.postContent],
+    [
+      row.draftContent,
+      // 옛 칸 (1단계 동안 옛 코드가 쓴 본문 보호, 2단계에서 뺌)
+      row.postContent,
+      ...translations.map(({ content }) => content),
+    ],
     getSupabaseUrl(),
     row.userId,
   );
