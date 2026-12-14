@@ -1,10 +1,13 @@
 import Image from 'next/image';
 import LocalizedLink from '@/components/shared/localized-link';
+import type { Locale } from '@/lib/i18n/config';
 import { getPostPath } from '@/lib/posts/post-path';
 import type { PostListItem as PostListItemData } from '@/lib/posts/queries';
 
 interface PostListItemProps {
   post: PostListItemData;
+  // 목록 언어 필터가 걸렸을 때 그 언어 (그 언어 본문을 보여 주는 화면 언어 주소로 이동, 없으면 현재 화면 언어)
+  linkLocale?: Locale;
 }
 
 const THUMBNAIL_CLASS = 'size-22 shrink-0 rounded pc:h-26.75 pc:w-40';
@@ -14,7 +17,7 @@ const THUMBNAIL_CLASS = 'size-22 shrink-0 rounded pc:h-26.75 pc:w-40';
  * - 썸네일은 본문 첫 이미지, 없으면 기본 썸네일
  * - 제목 링크가 줄 전체를 덮어 어디를 눌러도 상세로 이동
  */
-const PostListItem = ({ post }: PostListItemProps) => {
+const PostListItem = ({ post, linkLocale }: PostListItemProps) => {
   const { title, excerpt, thumbnailUrl } = post;
 
   return (
@@ -47,6 +50,7 @@ const PostListItem = ({ post }: PostListItemProps) => {
           {/* 줄 전체를 덮는 링크 */}
           <LocalizedLink
             href={getPostPath(post)}
+            locale={linkLocale}
             className="transition-colors after:absolute after:inset-0 group-hover:text-brand"
           >
             {title}

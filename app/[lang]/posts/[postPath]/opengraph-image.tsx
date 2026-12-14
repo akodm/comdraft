@@ -29,12 +29,14 @@ export default async function Image({
   params: Promise<{ lang: string; postPath: string }>;
 }) {
   const { lang, postPath } = await params;
+  const locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
   const id = parsePostId(postPath);
-  const post = id ? await getPublishedPost(id) : null;
+  // 상세와 같은 언어 규칙 (화면 언어 본문, 없으면 원문)
+  const post = id ? await getPublishedPost(id, locale) : null;
 
   // 게시 취소·임시 조치된 글이나 잘못된 주소는 사이트 기본 이미지
   if (!post || post.isBanned) {
-    const i18n = getI18nInstance(isLocale(lang) ? lang : DEFAULT_LOCALE);
+    const i18n = getI18nInstance(locale);
 
     return renderSiteOgImage({
       tagline: i18n._(OG_TAGLINE),

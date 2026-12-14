@@ -28,6 +28,7 @@ import {
   githubRepository,
   image,
   post,
+  postTranslation,
   user,
   type ComlogProjectStatus,
 } from '@/lib/db/schema';
@@ -35,6 +36,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { getImagePublicUrl, isUuid } from '@/lib/images/rules';
 import { resolvePostAuthor, type PostAuthor } from '@/lib/posts/author-display';
 import { firstImageSrc } from '@/lib/posts/queries';
+import { originalTranslationOf } from '@/lib/posts/translation-sql';
 import type { SitemapComlog } from '@/lib/seo/sitemap';
 import { getSupabaseUrl } from '@/lib/supabase/server';
 
@@ -314,15 +316,17 @@ const listEntryRows = (
   db
     .select({
       id: post.id,
-      slug: post.slug,
-      title: post.title,
-      excerpt: post.excerpt,
+      slug: postTranslation.slug,
+      title: postTranslation.title,
+      excerpt: postTranslation.excerpt,
       visibility: post.visibility,
       bannedAt: post.bannedAt,
       publishedAt: post.publishedAt,
-      thumbnailUrl: firstImageSrc(),
+      thumbnailUrl: firstImageSrc(postTranslation.content),
     })
     .from(post)
+    // 회차는 원문만 보여 줌 (원문 행이 없는 회차는 보정 전까지 빠짐)
+    .innerJoin(postTranslation, originalTranslationOf())
     .innerJoin(draft, eq(post.draftId, draft.id))
     .where(
       and(
@@ -408,12 +412,14 @@ const findPairedPost = async (ownerId: string, pairedDraftId: string) => {
   const [row] = await db
     .select({
       id: post.id,
-      slug: post.slug,
+      // 짝 글 링크는 원문 주소
+      slug: postTranslation.slug,
       kind: post.kind,
       visibility: post.visibility,
       bannedAt: post.bannedAt,
     })
     .from(post)
+    .innerJoin(postTranslation, originalTranslationOf())
     .where(and(eq(post.draftId, pairedDraftId), eq(post.userId, ownerId)))
     .limit(1);
 
@@ -440,11 +446,11 @@ export const getComlogEntryPage = cache(
     const [row] = await db
       .select({
         id: post.id,
-        slug: post.slug,
-        title: post.title,
-        excerpt: post.excerpt,
-        content: post.content,
-        locale: post.locale,
+        slug: postTranslation.slug,
+        title: postTranslation.title,
+        excerpt: postTranslation.excerpt,
+        content: postTranslation.content,
+        locale: postTranslation.locale,
         tags: post.tags,
         visibility: post.visibility,
         bannedAt: post.bannedAt,
@@ -459,6 +465,7 @@ export const getComlogEntryPage = cache(
         pairedDraftId: draft.pairedDraftId,
       })
       .from(post)
+      .innerJoin(postTranslation, originalTranslationOf())
       .innerJoin(draft, eq(post.draftId, draft.id))
       .innerJoin(user, eq(user.id, post.userId))
       .where(
@@ -528,13 +535,14 @@ export const listComlogSitemapEntries = async (): Promise<SitemapComlog> => {
         projectSlug: comlogProject.slug,
         ...projectAccessColumns,
         id: post.id,
-        slug: post.slug,
-        locale: post.locale,
+        slug: postTranslation.slug,
+        locale: postTranslation.locale,
         visibility: post.visibility,
         entryBannedAt: post.bannedAt,
         updatedAt: post.updatedAt,
       })
       .from(post)
+      .innerJoin(postTranslation, originalTranslationOf())
       .innerJoin(draft, eq(post.draftId, draft.id))
       .innerJoin(comlogProject, projectOfDraft())
       .where(and(eq(post.kind, 'comlog'), publicProjectCondition()))

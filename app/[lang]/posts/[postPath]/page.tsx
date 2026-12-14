@@ -15,11 +15,11 @@ import { localizedPermanentRedirect } from '@/lib/i18n/request';
 import { getLocale, initLingui } from '@/lib/i18n/server';
 import { buildPostMetadata, getSiteOrigin } from '@/lib/posts/metadata';
 import { buildBlogPostingJsonLd, serializeJsonLd } from '@/lib/seo/json-ld';
-import { localizePath } from '@/lib/i18n/config';
 import { removeLeadingTitle } from '@/lib/posts/post-content';
 import { buildPostOutline, getTocHeadings } from '@/lib/posts/post-outline';
 import { getEncodedPostPath, parsePostPath } from '@/lib/posts/post-path';
 import { getPublishedPost } from '@/lib/posts/queries';
+import { getPostLanguageUrl } from '@/lib/posts/translations';
 
 interface PostPageProps {
   params: Promise<{ postPath: string }>;
@@ -39,7 +39,9 @@ export async function generateMetadata({
   params,
 }: PostPageProps): Promise<Metadata> {
   const parsed = parseSegment((await params).postPath);
-  const post = parsed ? await getPublishedPost(parsed.id) : null;
+  const post = parsed
+    ? await getPublishedPost(parsed.id, await getLocale())
+    : null;
   const origin = getSiteOrigin();
 
   if (!post || !origin) return {};
@@ -63,18 +65,15 @@ export default async function PostPage({ params }: PostPageProps) {
 
   if (!parsed) notFound();
 
-  const post = await getPublishedPost(parsed.id);
+  // 화면 언어 본문이 있으면 그 본문, 없으면 원문
+  const post = await getPublishedPost(parsed.id, locale);
 
   if (!post) notFound();
-
-  // slug 는 제목이 바뀌면 달라지므로 예전 주소는 현재 주소로 영구 이동
-  if (parsed.slug !== post.slug) {
-    await localizedPermanentRedirect(getEncodedPostPath(post));
-  }
 
   const session = await getSession();
 
   // 임시 조치된 글은 제목·작성자·본문 없이 안내만 (조회도 세지 않음)
+  // slug 리다이렉트보다 먼저 확인해 리다이렉트 주소로 제목(slug)이 드러나지 않게 함
   if (post.isBanned) {
     return (
       <PageLayout
@@ -90,13 +89,17 @@ export default async function PostPage({ params }: PostPageProps) {
     );
   }
 
+  // slug 는 제목이 바뀌거나 언어마다 다르므로, 보여 주는 언어 행의 slug 와 다르면 그 주소로 영구 이동
+  if (parsed.slug !== post.slug) {
+    await localizedPermanentRedirect(getEncodedPostPath(post));
+  }
+
   const isRepublished = post.updatedAt.getTime() > post.publishedAt.getTime();
   // 글쓴이가 프로필을 보이기로 했으면 아바타·이름을 GitHub 프로필 새 탭 링크로
   const authorProfileUrl = post.author.profileUrl;
-  // 검색 결과의 글 정보 (schema.org BlogPosting, 대표 주소는 게시할 때의 언어 기준)
+  // 검색 결과의 글 정보 (schema.org BlogPosting, 대표 주소는 보여 주는 언어 행 기준)
   const origin = getSiteOrigin();
-  const canonicalUrl =
-    origin && `${origin}${localizePath(post.locale, getEncodedPostPath(post))}`;
+  const canonicalUrl = origin && getPostLanguageUrl(origin, post.id, post);
   const jsonLd =
     canonicalUrl &&
     buildBlogPostingJsonLd({
@@ -137,7 +140,11 @@ export default async function PostPage({ params }: PostPageProps) {
       header={<MainHeader isSignedIn={Boolean(session)} />}
       footer={<MainFooter />}
     >
-      <article className="relative mx-auto w-full max-w-3xl px-5 pt-8 pb-12 pc:px-0 pc:pt-14 pc:pb-20">
+      <article
+        // 보여 주는 본문의 언어 (화면 언어와 다를 수 있음)
+        lang={post.locale}
+        className="relative mx-auto w-full max-w-3xl px-5 pt-8 pb-12 pc:px-0 pc:pt-14 pc:pb-20"
+      >
         <header className="mb-8 flex flex-col gap-4 pc:mb-12">
           <h1 className="text-[23px] leading-[1.5] font-bold tracking-[-0.8px] wrap-break-word text-ink pc:text-[32px] pc:tracking-[-1px]">
             {post.title}

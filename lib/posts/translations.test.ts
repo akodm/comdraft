@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildPostLanguageUrls,
+  groupPostLanguages,
   pickTranslation,
+  sortPostLanguages,
 } from '@/lib/posts/translations';
 
-const ko = { locale: 'ko' as const, origin: 'original' as const, title: '원문' };
+const ko = {
+  locale: 'ko' as const,
+  origin: 'original' as const,
+  title: '원문',
+};
 const en = { locale: 'en' as const, origin: 'machine' as const, title: 'EN' };
 
 describe('pickTranslation', () => {
@@ -67,5 +73,67 @@ describe('buildPostLanguageUrls', () => {
       en: `${origin}/en/posts/title-${id}`,
       'x-default': `${origin}/en/posts/title-${id}`,
     });
+  });
+});
+
+describe('sortPostLanguages', () => {
+  it('서비스 언어 순서(LOCALES)로 정렬한다', () => {
+    expect(
+      sortPostLanguages([
+        { locale: 'en', slug: 'b' },
+        { locale: 'ko', slug: 'a' },
+      ]),
+    ).toEqual([
+      { locale: 'ko', slug: 'a' },
+      { locale: 'en', slug: 'b' },
+    ]);
+  });
+});
+
+describe('groupPostLanguages', () => {
+  const at = new Date('2026-12-01T00:00:00Z');
+
+  it('글마다 한 항목으로 묶고 처음 나온 순서(최신순)를 지킨다', () => {
+    expect(
+      groupPostLanguages([
+        {
+          id: 'p2',
+          sourceLocale: 'ko',
+          updatedAt: at,
+          locale: 'en',
+          slug: 'two',
+        },
+        {
+          id: 'p1',
+          sourceLocale: 'en',
+          updatedAt: at,
+          locale: 'en',
+          slug: 'one',
+        },
+        {
+          id: 'p2',
+          sourceLocale: 'ko',
+          updatedAt: at,
+          locale: 'ko',
+          slug: '둘',
+        },
+      ]),
+    ).toEqual([
+      {
+        id: 'p2',
+        sourceLocale: 'ko',
+        updatedAt: at,
+        languages: [
+          { locale: 'ko', slug: '둘' },
+          { locale: 'en', slug: 'two' },
+        ],
+      },
+      {
+        id: 'p1',
+        sourceLocale: 'en',
+        updatedAt: at,
+        languages: [{ locale: 'en', slug: 'one' }],
+      },
+    ]);
   });
 });

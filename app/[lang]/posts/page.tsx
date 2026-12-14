@@ -79,7 +79,7 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
   const isFiltered = hasActivePostListFilters(filters);
   const [session, { posts, totalPages }] = await Promise.all([
     getSession(),
-    getPostListPage(page, filters),
+    getPostListPage(page, filters, await getLocale()),
   ]);
 
   if (totalPages > 0 && page > totalPages) {
@@ -105,7 +105,10 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
               <ul className="flex flex-col divide-y divide-line">
                 {posts.map((post) => (
                   <li key={post.id}>
-                    <PostListItem post={post} />
+                    <PostListItem
+                      post={post}
+                      linkLocale={filters.language ?? undefined}
+                    />
                   </li>
                 ))}
               </ul>

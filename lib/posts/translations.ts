@@ -1,7 +1,7 @@
 // 게시글 언어별 본문 고르기와 언어별 주소 (DB, server-only 를 import 하지 않아 단위 테스트 가능)
 
 import type { PostTranslationOrigin } from '@/lib/db/schema/post';
-import { localizePath, type Locale } from '@/lib/i18n/config';
+import { LOCALES, localizePath, type Locale } from '@/lib/i18n/config';
 import { getEncodedPostPath } from '@/lib/posts/post-path';
 
 /** 게시글이 본문을 가진 언어와 그 언어의 slug (hreflang, 사이트맵용) */
@@ -59,4 +59,48 @@ export const buildPostLanguageUrls = (
     ...urls,
     'x-default': urls[sourceLocale] ?? urls[languages[0].locale],
   };
+};
+
+/** 언어 목록을 서비스 언어 순서(LOCALES)로 (hreflang·사이트맵 줄 순서를 고정) */
+export const sortPostLanguages = (languages: PostLanguage[]): PostLanguage[] =>
+  [...languages].sort(
+    (a, b) => LOCALES.indexOf(a.locale) - LOCALES.indexOf(b.locale),
+  );
+
+/** 글 하나와 본문이 있는 언어들 (사이트맵 항목) */
+export interface PostWithLanguages {
+  id: string;
+  // 원문 언어 (번역본이 있을 때 x-default)
+  sourceLocale: Locale;
+  updatedAt: Date;
+  languages: PostLanguage[];
+}
+
+type PostLanguageRow = Omit<PostWithLanguages, 'languages'> & PostLanguage;
+
+/**
+ * 게시글·언어 행 조인 결과를 글마다 한 항목으로 (사이트맵용)
+ * - 글 순서는 처음 나온 순서 (조회가 최신순으로 정렬해 줌), 언어는 서비스 언어 순서
+ */
+export const groupPostLanguages = (
+  rows: PostLanguageRow[],
+): PostWithLanguages[] => {
+  const posts = new Map<string, PostWithLanguages>();
+
+  for (const { id, sourceLocale, updatedAt, locale, slug } of rows) {
+    const entry = posts.get(id) ?? {
+      id,
+      sourceLocale,
+      updatedAt,
+      languages: [],
+    };
+
+    entry.languages.push({ locale, slug });
+    posts.set(id, entry);
+  }
+
+  return [...posts.values()].map((entry) => ({
+    ...entry,
+    languages: sortPostLanguages(entry.languages),
+  }));
 };
