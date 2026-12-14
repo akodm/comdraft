@@ -27,6 +27,11 @@ import {
 } from '@/lib/images/cleanup';
 import { parseImagePath, removeDisallowedImages } from '@/lib/images/rules';
 import {
+  translateAfterPublish,
+  type PublishTranslationOutcome,
+} from '@/lib/translation/after-publish';
+import { requestPostTranslation } from '@/lib/translation/request';
+import {
   parseAuthorDisplay,
   type AuthorDisplaySettings,
 } from '@/lib/posts/author-display';
@@ -54,6 +59,8 @@ export type PublishDraftResult =
       visibility: PostVisibility;
       // 게시된 글의 로케일 없는 공개 주소 (일반 글은 /posts/..., 회차는 /comlog/.../...)
       path: string;
+      // 번역 요청 결과 (요청하지 않았으면 null, 실패해도 게시는 끝남)
+      translation: PublishTranslationOutcome;
     }
   // 아직 채우지 않은 빈칸이 남아 있음
   | { status: 'has_blanks'; count: number }
@@ -80,6 +87,7 @@ export type PublishDraftResult =
  * - 초안 종류(post / comlog)를 게시글로 복사. 회차는 비공개 공개 범위도 허용하고,
  *   프로젝트가 없거나 꺼져 있으면 게시하지 않음
  * - 회차를 게시하면 프로젝트 기술 스택에 태그를 합치고, 첫 회차면 작성자 표시를 프로젝트에 채움
+ * - translate 가 true 인 일반 글은 게시가 끝난 뒤 번역을 요청 (요청 결과는 translation 으로만 알리고 게시는 그대로)
  */
 export async function publishDraft(
   repositoryId: string,
@@ -88,6 +96,7 @@ export async function publishDraft(
   visibility: PostVisibility,
   locale: Locale,
   authorDisplay: AuthorDisplaySettings,
+  translate = false,
 ): Promise<PublishDraftResult> {
   const { user } = await requireSession();
   const parsed = parseDraftDocument(contentJson);
@@ -216,6 +225,7 @@ export async function publishDraft(
         path: project
           ? getComlogEntryPath(project, { ...published, slug: values.slug })
           : getPostPath({ id: published.id, slug: values.slug }),
+        translation: null,
       };
     },
   );
@@ -225,6 +235,17 @@ export async function publishDraft(
   }
 
   if (result.status === 'published') {
+    // 게시가 커밋된 뒤 번역 요청 (원문 스냅숏과 수정 시각이 방금 게시한 값이 되도록)
+    result.translation = await translateAfterPublish(
+      requestPostTranslation,
+      {
+        userId: user.id,
+        postId: result.id,
+        kind,
+        translate: translate === true,
+      },
+      (error) => reportError(error, 'translation.after-publish'),
+    );
     scheduleDraftImageCleanup(draftId);
     // 사이트맵에 새 글 또는 바뀐 수정 시각·공개 범위를 바로 반영
     revalidateSitemap();
