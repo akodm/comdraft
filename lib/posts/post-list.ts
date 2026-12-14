@@ -73,7 +73,7 @@ export const getPaginationItems = (
  * - 필터를 늘릴 때는 여기에 항목을 더하고 parsePostListFilters·getPostListHref 에 파라미터를 추가
  */
 export interface PostListFilters {
-  // 게시할 때의 언어 (post.locale), null 이면 전체
+  // 본문이 있는 언어 (그 언어의 post_translation 행이 있는 글), null 이면 전체
   language: Locale | null;
 }
 

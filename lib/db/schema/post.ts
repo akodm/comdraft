@@ -4,8 +4,10 @@ import {
   check,
   index,
   jsonb,
+  primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { comdraftSchema } from '@/lib/db/pg-schema';
 import type { Locale } from '@/lib/i18n/config';
@@ -42,18 +44,17 @@ export const post = comdraftSchema.table(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    // 게시할 때 본문 첫 제목에서 뽑은 제목
-    title: text('title').notNull(),
-    // 제목에서 만든 slug (비어 있을 수 있음)
-    slug: text('slug').notNull(),
-    // 본문 첫 문단 요약 (피드 카드와 페이지 설명용)
-    excerpt: text('excerpt').notNull(),
-    // 정리를 거친 본문 스냅샷 (Tiptap 문서)
-    content: jsonb('content').notNull(),
+    // 옛 원문 칸 (제목, slug, 요약, 본문 스냅샷): 언어별 본문은 post_translation 으로 옮김
+    // 1단계 동안 이전 배포로 되돌려도 깨지지 않게 게시 액션이 원문 값을 같이 쓰기만 하고 읽지 않음, 2단계에서 삭제
+    title: text('title'),
+    slug: text('slug'),
+    excerpt: text('excerpt'),
+    content: jsonb('content'),
     visibility: text('visibility').$type<PostVisibility>().notNull(),
     // 글 종류 (게시할 때 초안의 종류를 복사)
     kind: text('kind').$type<DraftKind>().default('post').notNull(),
-    // 게시할 때의 화면 언어 (대표 주소 언어, lib/i18n/config.ts 의 LOCALES)
+    // 원문 언어 (게시할 때의 화면 언어, lib/i18n/config.ts 의 LOCALES). 원문 행(post_translation.origin = 'original')의 언어와 같음
+    // 2단계에서 source_locale 로 이름을 바꿈
     locale: text('locale').$type<Locale>().notNull(),
     // 기술 태그 (게시할 때 초안 태그를 복사, 나중 목록 필터와 SEO 용으로 지금은 수집만)
     tags: text('tags').array().default([]).notNull(),
@@ -62,6 +63,9 @@ export const post = comdraftSchema.table(
       .defaultNow()
       .notNull(),
     // 마지막으로 다시 게시한 시각 (다시 게시할 때 명시적으로 설정)
+    // 지켜야 할 규칙: 이 값은 원문 행(post_translation)과 같은 트랜잭션에서만 올린다.
+    // 보정 SQL(scripts/post-translation-backfill.sql)이 "원문 행이 이 값보다 오래됨"을 옛 코드가 쓴 흔적으로 보고 옛 칸으로 덮기 때문
+    // (번역 완료 등 다른 이유로 이 값만 올리면 보정 SQL 이 최신 원문을 옛 값으로 덮을 수 있음)
     updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 })
       .defaultNow()
       .notNull(),
@@ -109,6 +113,70 @@ export const post = comdraftSchema.table(
   ],
 );
 
+// 언어별 본문의 출처 ('원문' | 'AI 번역')
+export const POST_TRANSLATION_ORIGINS = ['original', 'machine'] as const;
+export type PostTranslationOrigin = (typeof POST_TRANSLATION_ORIGINS)[number];
+
+/**
+ * 게시글 언어별 본문
+ *
+ * - post_translation: 게시글 하나의 언어마다 한 행 (제목, slug, 요약, 본문 스냅샷)
+ *   → 원문 행(origin = 'original')은 글마다 하나, 게시 액션이 게시글과 같은 트랜잭션에서 씀
+ *   → AI 번역 행(origin = 'machine')은 번역 작업이 씀 (다음 단계), 원문 행을 덮지 않음
+ *   → 공개 범위·임시 조치·작성자 표시 같은 게시 설정은 이 테이블에 없고 post 를 따름
+ *     (공개 조회는 반드시 post 와 조인해 노출 조건을 거침)
+ *   → 게시글이 삭제되면 함께 삭제됨
+ */
+export const postTranslation = comdraftSchema.table(
+  'post_translation',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    // 본문 첫 제목에서 뽑은 제목
+    title: text('title').notNull(),
+    // 이 언어 제목에서 만든 slug (비어 있을 수 있음)
+    slug: text('slug').notNull(),
+    // 본문 첫 문단 요약 (피드 카드와 페이지 설명용)
+    excerpt: text('excerpt').notNull(),
+    // 정리를 거친 본문 스냅샷 (Tiptap 문서)
+    content: jsonb('content').notNull(),
+    origin: text('origin').$type<PostTranslationOrigin>().notNull(),
+    // 번역한 원문의 post.updated_at (원문 행은 null, 원문이 다시 게시됐는지 비교용)
+    sourceUpdatedAt: timestamp('source_updated_at', {
+      withTimezone: true,
+      precision: 3,
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    // 글마다 언어당 한 행 (언어 필터의 조인도 이 키를 씀)
+    primaryKey({ columns: [table.postId, table.locale] }),
+    // 원문 행은 글마다 하나
+    uniqueIndex('post_translation_original_unique')
+      .on(table.postId)
+      .where(sql`${table.origin} = 'original'`),
+    check(
+      'post_translation_locale_check',
+      sql`${table.locale} in ('ko', 'en')`,
+    ),
+    check(
+      'post_translation_origin_check',
+      sql`${table.origin} in ('original', 'machine')`,
+    ),
+    check(
+      'post_translation_source_updated_check',
+      sql`(${table.origin} = 'original') = (${table.sourceUpdatedAt} is null)`,
+    ),
+  ],
+);
+
 /**
  * 게시글 조회 기록
  *
@@ -143,7 +211,7 @@ export const postView = comdraftSchema.table(
   ],
 );
 
-export const postRelations = relations(post, ({ one }) => ({
+export const postRelations = relations(post, ({ one, many }) => ({
   draft: one(draft, {
     fields: [post.draftId],
     references: [draft.id],
@@ -152,4 +220,15 @@ export const postRelations = relations(post, ({ one }) => ({
     fields: [post.userId],
     references: [user.id],
   }),
+  translations: many(postTranslation),
 }));
+
+export const postTranslationRelations = relations(
+  postTranslation,
+  ({ one }) => ({
+    post: one(post, {
+      fields: [postTranslation.postId],
+      references: [post.id],
+    }),
+  }),
+);

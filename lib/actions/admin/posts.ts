@@ -1,10 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { draft } from '@/lib/db/schema/draft';
-import { post } from '@/lib/db/schema/post';
+import { post, postTranslation } from '@/lib/db/schema/post';
 import { logAdminAction } from '@/lib/admin/audit';
 import { requireAdmin, requireAdminKey } from '@/lib/admin/guard';
 import { adminPath } from '@/lib/admin/path-key';
@@ -114,14 +114,27 @@ export async function deletePost(formData: FormData): Promise<void> {
   const { admin, postId } = await begin(formData, 'post.delete');
 
   const removed = await db.transaction(async (tx) => {
-    const [deleted] = await tx
+    // 기록에 남길 원문 제목 (언어별 행은 게시글과 함께 cascade 로 지워짐)
+    const [original] = await tx
+      .select({ title: postTranslation.title })
+      .from(postTranslation)
+      .where(
+        and(
+          eq(postTranslation.postId, postId),
+          eq(postTranslation.origin, 'original'),
+        ),
+      )
+      .limit(1);
+    const [row] = await tx
       .delete(post)
       .where(eq(post.id, postId))
-      .returning({ id: post.id, draftId: post.draftId, title: post.title });
+      .returning({ id: post.id, draftId: post.draftId });
 
-    if (!deleted) {
+    if (!row) {
       throw new Error('unknown_post');
     }
+
+    const deleted = { ...row, title: original?.title ?? '' };
 
     await tx
       .update(draft)

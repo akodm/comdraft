@@ -18,6 +18,7 @@ import {
   draftReferenceLink,
   githubRepository,
   post,
+  postTranslation,
   user,
   userRepository,
   type DraftStatus,
@@ -28,6 +29,7 @@ import {
   type AuthorDisplaySettings,
   type AuthorIdentity,
 } from '@/lib/posts/author-display';
+import { originalTranslationOf } from '@/lib/posts/translation-sql';
 import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
   DEFAULT_PROMPT_OPTIONS,
@@ -351,7 +353,8 @@ export const getStudioDraft = async (
       visibility: post.visibility,
       createdAt: draft.createdAt,
       postId: post.id,
-      postSlug: post.slug,
+      // 게시글 링크는 원문 주소
+      postSlug: postTranslation.slug,
       authorDisplay: post.authorDisplay,
       authorNickname: post.authorNickname,
       showAuthorProfile: post.showAuthorProfile,
@@ -360,6 +363,7 @@ export const getStudioDraft = async (
     })
     .from(draft)
     .leftJoin(post, eq(post.draftId, draft.id))
+    .leftJoin(postTranslation, originalTranslationOf())
     .where(
       and(
         eq(draft.id, draftId),

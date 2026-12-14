@@ -48,7 +48,9 @@ const paramsOf = (node: unknown): unknown[] => {
 
 // 삭제·수정 체인을 흉내 내고 where 인자를 기록하는 DB 대체
 const dbState = vi.hoisted(() => ({
-  deletedRows: [] as Array<{ id: string; draftId: string; title: string }>,
+  deletedRows: [] as Array<{ id: string; draftId: string }>,
+  // 지우기 전에 읽는 원문 행 (기록에 남길 제목)
+  originalRows: [] as Array<{ title: string }>,
   deleteWheres: [] as unknown[],
   updates: [] as Array<{ values: unknown; where: unknown }>,
   order: [] as string[],
@@ -56,6 +58,17 @@ const dbState = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => {
   const tx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => {
+            dbState.order.push('select');
+
+            return dbState.originalRows;
+          },
+        }),
+      }),
+    }),
     delete: () => ({
       where: (where: unknown) => {
         dbState.deleteWheres.push(where);
@@ -116,7 +129,8 @@ beforeEach(() => {
   vi.stubEnv('ADMIN_PATH_KEY', KEY);
   vi.mocked(getAdminSession).mockResolvedValue(session());
   vi.mocked(applyModeration).mockResolvedValue('banned');
-  dbState.deletedRows = [{ id: 'p1', draftId: 'd1', title: '제목' }];
+  dbState.deletedRows = [{ id: 'p1', draftId: 'd1' }];
+  dbState.originalRows = [{ title: '제목' }];
   dbState.deleteWheres = [];
   dbState.updates = [];
   dbState.order = [];
@@ -228,7 +242,7 @@ describe('deletePost', () => {
     expect(dbState.updates[0].values).toEqual({ status: 'draft' });
     // 초안은 게시글이 가리키던 draftId 만 건드림
     expect(paramsOf(dbState.updates[0].where)).toEqual(['d1']);
-    expect(dbState.order).toEqual(['delete', 'update']);
+    expect(dbState.order).toEqual(['select', 'delete', 'update']);
     expect(revalidateSitemap).toHaveBeenCalledTimes(1);
     expect(revalidatePath).toHaveBeenCalledWith(`/ko/admin/${KEY}/posts`);
   });

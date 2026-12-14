@@ -10,6 +10,8 @@ const post = (overrides: Partial<PublishedPost> = {}): PublishedPost => ({
   content: { type: 'doc', content: [] },
   visibility: 'public',
   locale: 'ko',
+  sourceLocale: 'ko',
+  languages: [{ locale: 'ko', slug: 'slug' }],
   publishedAt: new Date('2026-11-01T00:00:00Z'),
   updatedAt: new Date('2026-11-02T00:00:00Z'),
   isBanned: false,
@@ -34,6 +36,48 @@ describe('buildPostMetadata', () => {
       locale: 'en_US',
     });
     expect(meta.robots).toBeUndefined();
+  });
+
+  it('언어가 하나뿐이면 hreflang 을 넣지 않는다 (지금과 같은 대표 주소)', () => {
+    const meta = buildPostMetadata(post(), 'https://x');
+
+    expect(meta.alternates).toEqual({
+      canonical: 'https://x/ko/posts/slug-a1B2c3D4e5',
+    });
+  });
+
+  it('번역본이 있으면 대표 주소는 보여 주는 언어, hreflang 은 언어별 주소와 원문 x-default', () => {
+    const meta = buildPostMetadata(
+      post({
+        locale: 'en',
+        slug: 'english',
+        sourceLocale: 'ko',
+        languages: [
+          { locale: 'ko', slug: 'slug' },
+          { locale: 'en', slug: 'english' },
+        ],
+      }),
+      'https://x',
+    );
+
+    expect(meta.alternates).toEqual({
+      canonical: 'https://x/en/posts/english-a1B2c3D4e5',
+      languages: {
+        ko: 'https://x/ko/posts/slug-a1B2c3D4e5',
+        en: 'https://x/en/posts/english-a1B2c3D4e5',
+        'x-default': 'https://x/ko/posts/slug-a1B2c3D4e5',
+      },
+    });
+    expect(meta.openGraph).toMatchObject({ locale: 'en_US' });
+  });
+
+  it('번역본이 없는 화면 언어로 열어도 대표 주소는 원문 언어 주소', () => {
+    // 보여 주는 행이 원문(ko)이므로 locale 은 ko
+    const meta = buildPostMetadata(post({ locale: 'ko' }), 'https://x');
+
+    expect(meta.alternates?.canonical).toBe(
+      'https://x/ko/posts/slug-a1B2c3D4e5',
+    );
   });
 
   it('기술 태그는 키워드와 article:tag 로, 큰 이미지 트위터 카드', () => {
@@ -80,6 +124,10 @@ describe('buildPostMetadata', () => {
         tags: ['nextjs'],
         title: '광고 글',
         excerpt: '연락주세요',
+        languages: [
+          { locale: 'ko', slug: 'slug' },
+          { locale: 'en', slug: 'ad' },
+        ],
       }),
       'https://comdraft.dev',
     );

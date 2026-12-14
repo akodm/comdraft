@@ -1,12 +1,37 @@
 import 'server-only';
 import { cache } from 'react';
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  isNull,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { JSONContent } from '@tiptap/core';
 import { db } from '@/lib/db';
-import { draft, post, user, type PostVisibility } from '@/lib/db/schema';
+import {
+  draft,
+  post,
+  postTranslation,
+  user,
+  type PostVisibility,
+} from '@/lib/db/schema';
 import { regularPostCondition } from '@/lib/posts/kind';
 import { resolvePostAuthor, type PostAuthor } from '@/lib/posts/author-display';
 import type { Locale } from '@/lib/i18n/config';
+import { originalTranslationOf } from '@/lib/posts/translation-sql';
+import {
+  groupPostLanguages,
+  pickTranslation,
+  sortPostLanguages,
+  type PostLanguage,
+} from '@/lib/posts/translations';
+import type { SitemapPost } from '@/lib/seo/sitemap';
 import {
   POST_LIST_PAGE_SIZE,
   type PostListFilters,
@@ -14,12 +39,17 @@ import {
 
 export interface PublishedPost {
   id: string;
+  // 보여 주는 언어 행의 값 (화면 언어 행, 없으면 원문 행)
   slug: string;
   title: string;
   excerpt: string;
   content: JSONContent;
-  visibility: PostVisibility;
   locale: Locale;
+  // 원문 언어
+  sourceLocale: Locale;
+  // 본문이 있는 언어와 그 언어의 slug (hreflang 용)
+  languages: PostLanguage[];
+  visibility: PostVisibility;
   publishedAt: Date;
   updatedAt: Date;
   // 임시 조치된 글 (상세에서 내용 대신 안내만 보여 줌)
@@ -30,21 +60,51 @@ export interface PublishedPost {
   tags: string[];
 }
 
+/** 화면에 보여 줄 수 있는 원문 행이 있는 글 (마이그레이션과 배포 사이 원문 행이 없는 글은 보정 SQL 전까지 빠짐) */
+const hasOriginalTranslation = () =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(postTranslation)
+      .where(originalTranslationOf()),
+  );
+
+/** 그 언어 본문이 있는 글 (목록 언어 필터) */
+const hasTranslationIn = (locale: Locale) =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(postTranslation)
+      .where(
+        and(
+          eq(postTranslation.postId, post.id),
+          eq(postTranslation.locale, locale),
+        ),
+      ),
+  );
+
+/** 공개 목록·사이트맵에 오르는 글: 일반 글, 공개, 임시 조치 아님, 원문 행 있음 */
+const listedPostCondition = () =>
+  and(
+    regularPostCondition(),
+    eq(post.visibility, 'public'),
+    isNull(post.bannedAt),
+    hasOriginalTranslation(),
+  );
+
 /**
  * 게시글 상세 조회 (공개와 일부 공개 모두, 주소를 아는 사람만 열 수 있음)
- * - React cache 로 감싸 generateMetadata 와 페이지가 한 요청에서 한 번만 조회
+ * - 보여 주는 본문은 화면 언어 행, 없으면 원문 행 (원문 행이 없으면 null)
+ * - 본문은 보여 줄 행과 원문 행만 가져옴 (다른 언어는 slug 만, hreflang 용)
+ * - React cache 로 감싸 generateMetadata·오픈그래프 이미지와 페이지가 한 요청에서 한 번만 조회
  */
 export const getPublishedPost = cache(
-  async (id: string): Promise<PublishedPost | null> => {
+  async (id: string, locale: Locale): Promise<PublishedPost | null> => {
     const [row] = await db
       .select({
         id: post.id,
-        slug: post.slug,
-        title: post.title,
-        excerpt: post.excerpt,
-        content: post.content,
         visibility: post.visibility,
-        locale: post.locale,
+        sourceLocale: post.locale,
         publishedAt: post.publishedAt,
         updatedAt: post.updatedAt,
         tags: post.tags,
@@ -63,6 +123,21 @@ export const getPublishedPost = cache(
 
     if (!row) return null;
 
+    const translations = await db
+      .select({
+        locale: postTranslation.locale,
+        origin: postTranslation.origin,
+        slug: postTranslation.slug,
+        title: postTranslation.title,
+        excerpt: postTranslation.excerpt,
+        content: sql<JSONContent | null>`case when ${postTranslation.locale} = ${locale} or ${postTranslation.origin} = 'original' then ${postTranslation.content} end`,
+      })
+      .from(postTranslation)
+      .where(eq(postTranslation.postId, id));
+    const shown = pickTranslation(translations, locale);
+
+    if (!shown?.content) return null;
+
     const {
       authorName,
       authorImage,
@@ -70,14 +145,20 @@ export const getPublishedPost = cache(
       authorDisplay,
       authorNickname,
       showAuthorProfile,
-      content,
       bannedAt,
       ...rest
     } = row;
 
     return {
       ...rest,
-      content: content as JSONContent,
+      locale: shown.locale,
+      slug: shown.slug,
+      title: shown.title,
+      excerpt: shown.excerpt,
+      content: shown.content,
+      languages: sortPostLanguages(
+        translations.map(({ locale, slug }) => ({ locale, slug })),
+      ),
       isBanned: bannedAt !== null,
       author: resolvePostAuthor(
         {
@@ -98,15 +179,17 @@ export const getPublishedPost = cache(
 /**
  * 게시글 본문의 첫 번째 이미지 주소 (게시 때 공개 버킷 주소로 정리됨, 없으면 null)
  * - 본문 전체를 가져오지 않고 DB 에서 첫 이미지 주소만 뽑음 (인용구 등 안쪽 이미지도 본문 순서대로)
- * - 게시글 목록과 comlog 회차 목록이 같은 규칙을 씀
+ * - 게시글 목록과 comlog 회차 목록이 같은 규칙을 씀 (content 는 언어 행의 본문 칸)
  */
-export const firstImageSrc = () =>
+export const firstImageSrc = (content: AnyColumn | SQL) =>
   sql<
     string | null
-  >`nullif(jsonb_path_query_first(${post.content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`;
+  >`nullif(jsonb_path_query_first(${content}, 'strict $.**?(@.type == "image").attrs.src') #>> '{}', '')`;
 
 export interface PostListItem {
   id: string;
+  // 고른 언어 행의 언어 (필터 언어 → 화면 언어 → 원문 순, 링크 언어는 목록 페이지가 필터로 정함)
+  locale: Locale;
   slug: string;
   title: string;
   excerpt: string;
@@ -122,32 +205,42 @@ export interface PostListPage {
 
 /**
  * 게시글 목록 한 쪽 (공개 글만, 처음 게시한 시각 최신순, 쪽 번호 기반)
- * - 언어 필터가 걸리면 그 언어로 게시한 글만 (post.locale)
+ * - 언어 필터가 걸리면 그 언어 본문이 있는 글만 (post_translation 행 존재)
+ * - 제목·요약은 필터 언어 → 화면 언어 → 원문 순서로 고른 행
  * - 같은 시각이면 ID 역순으로 정렬해 쪽 사이에 빠지거나 겹치는 글이 없음
- * - 썸네일은 본문 전체를 가져오지 않고 DB 에서 첫 이미지 주소만 뽑음 (인용구 등 안쪽 이미지도 본문 순서대로)
+ * - 썸네일은 본문 전체를 가져오지 않고 DB 에서 원문 본문의 첫 이미지 주소만 뽑음 (번역은 이미지 주소를 바꾸지 않음)
  */
 export const getPostListPage = async (
   page: number,
   filters: PostListFilters,
+  locale: Locale,
 ): Promise<PostListPage> => {
   const where = and(
-    regularPostCondition(),
-    eq(post.visibility, 'public'),
-    // 임시 조치된 글은 목록에서 뺌
-    isNull(post.bannedAt),
-    filters.language ? eq(post.locale, filters.language) : undefined,
+    listedPostCondition(),
+    filters.language ? hasTranslationIn(filters.language) : undefined,
   );
+  const source = alias(postTranslation, 'source');
+  const preferred = alias(postTranslation, 'preferred');
 
   const [rows, [{ total }]] = await Promise.all([
     db
       .select({
         id: post.id,
-        slug: post.slug,
-        title: post.title,
-        excerpt: post.excerpt,
-        thumbnailUrl: firstImageSrc(),
+        locale: sql<Locale>`coalesce(${preferred.locale}, ${source.locale})`,
+        slug: sql<string>`coalesce(${preferred.slug}, ${source.slug})`,
+        title: sql<string>`coalesce(${preferred.title}, ${source.title})`,
+        excerpt: sql<string>`coalesce(${preferred.excerpt}, ${source.excerpt})`,
+        thumbnailUrl: firstImageSrc(source.content),
       })
       .from(post)
+      .innerJoin(source, originalTranslationOf(source))
+      .leftJoin(
+        preferred,
+        and(
+          eq(preferred.postId, post.id),
+          eq(preferred.locale, filters.language ?? locale),
+        ),
+      )
       .where(where)
       .orderBy(desc(post.publishedAt), desc(post.id))
       .limit(POST_LIST_PAGE_SIZE)
@@ -161,29 +254,22 @@ export const getPostListPage = async (
   };
 };
 
-/** 사이트맵에 넣을 공개 글의 대표 주소 정보 (일부 공개 글은 제외) */
-export const listPublicPostPaths = async (): Promise<
-  Array<{ id: string; slug: string; locale: Locale; updatedAt: Date }>
-> => {
-  return (
-    db
-      .select({
-        id: post.id,
-        slug: post.slug,
-        locale: post.locale,
-        updatedAt: post.updatedAt,
-      })
-      .from(post)
-      // 임시 조치된 글은 사이트맵에서 뺌
-      .where(
-        and(
-          regularPostCondition(),
-          eq(post.visibility, 'public'),
-          isNull(post.bannedAt),
-        ),
-      )
-      .orderBy(desc(post.publishedAt), desc(post.id))
-  );
+/** 사이트맵에 넣을 공개 글의 언어별 주소 정보 (일부 공개·임시 조치 글은 제외) */
+export const listPublicPostPaths = async (): Promise<SitemapPost[]> => {
+  const rows = await db
+    .select({
+      id: post.id,
+      sourceLocale: post.locale,
+      updatedAt: post.updatedAt,
+      locale: postTranslation.locale,
+      slug: postTranslation.slug,
+    })
+    .from(post)
+    .innerJoin(postTranslation, eq(postTranslation.postId, post.id))
+    .where(listedPostCondition())
+    .orderBy(desc(post.publishedAt), desc(post.id));
+
+  return groupPostLanguages(rows);
 };
 
 /**
