@@ -1,5 +1,5 @@
 import 'server-only';
-import { AwsClient } from 'aws4fetch';
+import { postSignedJson, type SignedPostConfig } from '@/lib/aws/signed-post';
 import type { GenerationRequest } from '@/lib/generation/contract';
 import type { GenerationRunner } from '@/lib/generation/runner';
 
@@ -11,15 +11,7 @@ import type { GenerationRunner } from '@/lib/generation/runner';
  * - 요청 본문의 GitHub 토큰은 오류 메시지나 로그에 넣지 않음
  */
 
-// API Gateway 응답 대기 시간 (비동기 호출이라 보통 바로 돌아옴)
-const REQUEST_TIMEOUT_MS = 10_000;
-
-export interface LambdaRunnerConfig {
-  apiUrl: string;
-  region: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-}
+export type LambdaRunnerConfig = SignedPostConfig;
 
 // Vercel 이 AWS_ 로 시작하는 일부 이름을 예약하므로 GENERATION_ 접두사 사용
 export const readLambdaRunnerConfig = (
@@ -44,33 +36,11 @@ export const readLambdaRunnerConfig = (
 };
 
 // 서명한 요청으로 작업 시작 (202 가 아니면 실패)
-export const startLambdaJob = async (
+export const startLambdaJob = (
   request: GenerationRequest,
-  { apiUrl, region, accessKeyId, secretAccessKey }: LambdaRunnerConfig,
+  config: LambdaRunnerConfig,
   fetchImpl?: typeof fetch,
-) => {
-  const client = new AwsClient({
-    accessKeyId,
-    secretAccessKey,
-    region,
-    service: 'execute-api',
-  });
-
-  const signed = await client.sign(apiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
-  });
-
-  const response = await (fetchImpl ?? fetch)(signed, {
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    cache: 'no-store',
-  });
-
-  if (response.status !== 202) {
-    throw new Error(`작성 Lambda 호출 실패 (${response.status})`);
-  }
-};
+) => postSignedJson(config, request, '작성 Lambda', fetchImpl);
 
 export const createLambdaRunner = (
   config: () => LambdaRunnerConfig = readLambdaRunnerConfig,
