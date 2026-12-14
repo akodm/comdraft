@@ -1,9 +1,12 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
+  integer,
   jsonb,
+  pgPolicy,
   primaryKey,
   text,
   timestamp,
@@ -15,6 +18,11 @@ import type { DraftKind } from '@/lib/studio/options';
 import type { AuthorDisplayMode } from '@/lib/posts/author-display';
 import { user } from '@/lib/db/schema/auth';
 import { draft } from '@/lib/db/schema/draft';
+import type {
+  TranslationErrorCode,
+  TranslationJobStatus,
+  TranslationSource,
+} from '@/lib/translation/contract';
 
 /**
  * 게시글 테이블
@@ -117,6 +125,15 @@ export const post = comdraftSchema.table(
 export const POST_TRANSLATION_ORIGINS = ['original', 'machine'] as const;
 export type PostTranslationOrigin = (typeof POST_TRANSLATION_ORIGINS)[number];
 
+// 번역 행 쓰기 정책의 조건: AI 번역 행이고, 같은 글·그 언어를 대상으로 진행 중인 번역 작업이 있음
+// (정책 안의 칸 이름은 정책이 걸린 post_translation 행을 가리킴)
+const machineWriteCheck = sql`origin = 'machine' and source_updated_at is not null and exists (
+  select 1 from "comdraft"."post_translation_job" j
+  where j.post_id = post_translation.post_id
+    and j.target_locale = post_translation.locale
+    and j.status = 'running'
+)`;
+
 /**
  * 게시글 언어별 본문
  *
@@ -174,6 +191,93 @@ export const postTranslation = comdraftSchema.table(
       'post_translation_source_updated_check',
       sql`(${table.origin} = 'original') = (${table.sourceUpdatedAt} is null)`,
     ),
+    // 행 정책: 테이블 주인(앱 계정 comdraft)은 받지 않고, 번역 전용 계정(comdraft_translation)만 받음
+    // (계정이 없어도 마이그레이션이 돌도록 public 대상, 실제 권한은 계정 SQL 의 칸 GRANT 로 좁힘)
+    pgPolicy('post_translation_read', {
+      for: 'select',
+      to: 'public',
+      using: sql`true`,
+    }),
+    // AI 번역 행만, 그 글·언어를 대상으로 진행 중인 번역 작업이 있을 때만 (원문 행 쓰기·작업 없는 쓰기 차단)
+    pgPolicy('post_translation_machine_insert', {
+      for: 'insert',
+      to: 'public',
+      withCheck: machineWriteCheck,
+    }),
+    // 기존 행도 AI 번역 행일 때만 (원문 행을 덮지 못함). 삭제 정책은 없음 (주인 외 삭제 불가)
+    pgPolicy('post_translation_machine_update', {
+      for: 'update',
+      to: 'public',
+      using: sql`origin = 'machine'`,
+      withCheck: machineWriteCheck,
+    }),
+  ],
+);
+
+/**
+ * 게시글 번역 작업
+ *
+ * - post_translation_job: 번역 요청 하나의 언어 하나 (draft_prompt 와 분리해 사용자 사용량 합계에 넣지 않음)
+ *   → source: 요청할 때의 원문 스냅숏 (번역 함수는 원문 행을 읽지 않고 이 값만 씀)
+ *   → source_updated_at: 요청할 때의 post.updated_at (저장 때 원문이 다시 게시됐는지 비교)
+ *   → used_tokens, used_cost: 서비스 비용 기록 (마이크로달러, 사용자 한도와 무관)
+ *   → 같은 글·언어로 진행 중인 작업은 하나만
+ */
+export const postTranslationJob = comdraftSchema.table(
+  'post_translation_job',
+  {
+    id: text('id').primaryKey(),
+    postId: text('post_id')
+      .notNull()
+      .references(() => post.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    sourceLocale: text('source_locale').$type<Locale>().notNull(),
+    targetLocale: text('target_locale').$type<Locale>().notNull(),
+    sourceUpdatedAt: timestamp('source_updated_at', {
+      withTimezone: true,
+      precision: 3,
+    }).notNull(),
+    source: jsonb('source').$type<TranslationSource>().notNull(),
+    status: text('status')
+      .$type<TranslationJobStatus>()
+      .default('queued')
+      .notNull(),
+    errorCode: text('error_code').$type<TranslationErrorCode>(),
+    model: text('model').default('sonnet').notNull(),
+    usedTokens: integer('used_tokens').default(0).notNull(),
+    usedCost: bigint('used_cost', { mode: 'number' }).default(0).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })
+      .defaultNow()
+      .notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true, precision: 3 }),
+    finishedAt: timestamp('finished_at', { withTimezone: true, precision: 3 }),
+  },
+  (table) => [
+    // 같은 글·언어로 진행 중인 작업은 하나만
+    uniqueIndex('post_translation_job_active_unique')
+      .on(table.postId, table.targetLocale)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    // 사용자당 최근 24시간 요청 수
+    index('post_translation_job_user_created_idx').on(
+      table.userId,
+      table.createdAt,
+    ),
+    // 글의 언어별 최신 작업 (상태 조회)
+    index('post_translation_job_post_created_idx').on(
+      table.postId,
+      table.createdAt,
+    ),
+    check(
+      'post_translation_job_locale_check',
+      sql`${table.sourceLocale} in ('ko', 'en') and ${table.targetLocale} in ('ko', 'en') and ${table.sourceLocale} <> ${table.targetLocale}`,
+    ),
+    check(
+      'post_translation_job_status_check',
+      sql`${table.status} in ('queued', 'running', 'completed', 'failed')`,
+    ),
+    check('post_translation_job_model_check', sql`${table.model} = 'sonnet'`),
   ],
 );
 
