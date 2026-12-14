@@ -23,7 +23,15 @@ import {
   type AuthorDisplaySettings,
 } from '@/lib/posts/author-display';
 import type { DraftKind } from '@/lib/studio/options';
-import type { PublishAuthor } from '@/lib/studio/queries';
+import { LOCALE_LABELS, LOCALES, type Locale } from '@/lib/i18n/config';
+import type { PublishAuthor, PublishTranslation } from '@/lib/studio/queries';
+import { targetLocalesFor } from '@/lib/translation/rules';
+
+// 게시 창에서 고른 글 언어와 번역 요청
+export interface PublishLanguage {
+  locale: Locale;
+  translate: boolean;
+}
 
 // 게시 창 안에 보이는 실패 사유 (서버 응답과 요청 실패)
 export type PublishFailure =
@@ -85,6 +93,9 @@ interface PublishDialogProps {
   author: PublishAuthor;
   // 비공개 저장소의 초안이면 코드가 공개된다는 경고를 보임
   isPrivateRepository: boolean;
+  // 글 언어(원문 언어)와 번역 요청: 처음 선택돼 있을 언어, 번역 기능·기본값·기존 번역본
+  initialLocale: Locale;
+  translation: PublishTranslation;
   // 본문에 남은 빈칸 노드 수 (채웠든 아니든 하나라도 있으면 게시할 수 없음)
   blankCount: number;
   // 본문에 제목이 없어 게시할 수 없음
@@ -94,6 +105,7 @@ interface PublishDialogProps {
   onSubmit: (
     visibility: PostVisibility,
     authorDisplay: AuthorDisplaySettings,
+    language: PublishLanguage,
   ) => void;
   onClose: () => void;
 }
@@ -109,6 +121,8 @@ const PublishDialog = ({
   initialVisibility,
   author,
   isPrivateRepository,
+  initialLocale,
+  translation,
   blankCount,
   hasNoTitle,
   failure,
@@ -118,6 +132,13 @@ const PublishDialog = ({
 }: PublishDialogProps) => {
   const { t, i18n } = useLingui();
   const [visibility, setVisibility] = useState(initialVisibility);
+  const [locale, setLocale] = useState(initialLocale);
+  const [translate, setTranslate] = useState(
+    translation.enabled && translation.requested && !isRepublish,
+  );
+  const targetLabels = targetLocalesFor(locale)
+    .map((target) => LOCALE_LABELS[target])
+    .join(', ');
   const [authorDraft, setAuthorDraft] = useState(() =>
     toAuthorDisplayDraft(author.initial),
   );
@@ -140,14 +161,18 @@ const PublishDialog = ({
           event.preventDefault();
 
           if (!isPending && !cannotSubmit) {
-            onSubmit(visibility, {
-              mode: authorDraft.mode,
-              nickname:
-                authorDraft.mode === 'nickname'
-                  ? normalizeAuthorNickname(authorDraft.nickname)
-                  : null,
-              showProfile: authorDraft.showProfile,
-            });
+            onSubmit(
+              visibility,
+              {
+                mode: authorDraft.mode,
+                nickname:
+                  authorDraft.mode === 'nickname'
+                    ? normalizeAuthorNickname(authorDraft.nickname)
+                    : null,
+                showProfile: authorDraft.showProfile,
+              },
+              { locale, translate: translation.enabled && translate },
+            );
           }
         }}
         className="flex flex-col gap-6"
@@ -188,6 +213,62 @@ const PublishDialog = ({
               {i18n._(NOTICE_MESSAGES[notice])}
             </p>
           )}
+        </fieldset>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-[12px] leading-[normal] font-medium text-ink">
+            <Trans>글 언어</Trans>
+          </legend>
+          <div className="flex gap-2">
+            {LOCALES.map((value) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer items-center gap-2 rounded border px-3 py-2 text-[13px] leading-[normal] text-ink ${
+                  locale === value ? 'border-brand bg-surface' : 'border-line'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="locale"
+                  value={value}
+                  checked={locale === value}
+                  onChange={() => setLocale(value)}
+                  className="accent-brand"
+                />
+                {LOCALE_LABELS[value]}
+              </label>
+            ))}
+          </div>
+          {translation.enabled && (
+            // 라벨 문구가 Trans 매크로라 린트가 접근 가능한 이름을 찾지 못함
+            // eslint-disable-next-line jsx-a11y/label-has-associated-control
+            <label className="mt-1 flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={translate}
+                onChange={(event) => setTranslate(event.target.checked)}
+                className="mt-0.5 accent-brand"
+              />
+              <span className="flex flex-col gap-1">
+                <span className="text-[13px] leading-[normal] font-medium text-ink">
+                  <Trans>번역본도 함께 게시 ({targetLabels})</Trans>
+                </span>
+                <span className="text-[12px] leading-[1.6] break-keep text-ink-faint">
+                  <Trans>
+                    AI 가 코드는 그대로 두고 글만 번역해, 잠시 뒤 같은 공개
+                    범위로 공개합니다
+                  </Trans>
+                </span>
+              </span>
+            </label>
+          )}
+          {translation.enabled &&
+            isRepublish &&
+            translation.hasTranslation &&
+            !translate && (
+              <p className="text-[12px] leading-[1.6] break-keep text-ink-faint">
+                <Trans>기존 번역본은 이전 원문 기준으로 그대로 남습니다</Trans>
+              </p>
+            )}
         </fieldset>
         <PublishAuthorFields
           identity={author.identity}

@@ -8,6 +8,7 @@ import ConfirmDialog from '@/components/shared/confirm-dialog';
 import LocalizedAnchor from '@/components/shared/localized-anchor';
 import PublishDialog, {
   type PublishFailure,
+  type PublishLanguage,
 } from '@/components/studio/publish-dialog';
 import {
   getPublishActions,
@@ -28,6 +29,7 @@ import type { AuthorDisplaySettings } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { getPostPath } from '@/lib/posts/post-path';
 import type { StudioDraft } from '@/lib/studio/queries';
+import type { PublishTranslationOutcome } from '@/lib/translation/after-publish';
 import { reportError } from '@/lib/observability/report-error';
 
 const DEFAULT_VISIBILITY: PostVisibility = 'public';
@@ -74,6 +76,11 @@ interface PublishActionsProps {
   uploadImages: () => Promise<boolean>;
   // 게시하지 못했을 때 버려진 대기 저장을 다시 예약
   onResave: (editor: Editor) => void;
+  // 게시 결과의 번역 요청 결과 (상태 줄이 진행 상태나 거절 사유를 보임)
+  onTranslationResult: (
+    postId: string,
+    outcome: PublishTranslationOutcome,
+  ) => void;
 }
 
 type OpenDialog = 'publish' | 'unpublish' | null;
@@ -91,6 +98,7 @@ const PublishActions = ({
   settle,
   uploadImages,
   onResave,
+  onTranslationResult,
 }: PublishActionsProps) => {
   const { t } = useLingui();
   const locale = useLocale();
@@ -143,6 +151,7 @@ const PublishActions = ({
   const handlePublish = async (
     visibility: PostVisibility,
     authorDisplay: AuthorDisplaySettings,
+    language: PublishLanguage,
   ) => {
     if (!draft || !editor || isPending) {
       return;
@@ -167,8 +176,9 @@ const PublishActions = ({
         draft.id,
         JSON.stringify(editor.getJSON()),
         visibility,
-        locale,
+        language.locale,
         authorDisplay,
+        language.translate,
       );
 
       if (result.status === 'published') {
@@ -183,6 +193,13 @@ const PublishActions = ({
           },
         });
         setOpenDialog(null);
+        onTranslationResult(result.id, result.translation);
+
+        // 번역 요청이 거절됐으면 사유를 보이도록 편집기에 머묾 (글은 게시됨)
+        if (result.translation !== null && result.translation !== 'requested') {
+          return;
+        }
+
         // 게시가 끝났음을 결과로 보여 주도록 게시된 글로 이동 (본문은 게시가 저장함, 회차는 comlog 주소)
         router.push(result.path);
         return;
@@ -344,12 +361,14 @@ const PublishActions = ({
           }
           author={draft.publishAuthor}
           isPrivateRepository={repository.isPrivate}
+          initialLocale={draft.publishTranslation.sourceLocale ?? locale}
+          translation={draft.publishTranslation}
           blankCount={content.blankCount}
           hasNoTitle={content.hasNoTitle}
           failure={failure}
           isPending={isPending}
-          onSubmit={(visibility, authorDisplay) =>
-            void handlePublish(visibility, authorDisplay)
+          onSubmit={(visibility, authorDisplay, language) =>
+            void handlePublish(visibility, authorDisplay, language)
           }
           onClose={closeDialog}
         />
