@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -64,15 +64,31 @@ const TranslationStatus = ({
   const [statuses, setStatuses] = useState<PostTranslationStatus[]>([]);
   const [rejection, setRejection] = useState<TranslationErrorCode | null>(null);
   const [isPending, setIsPending] = useState(false);
+  // 읽기를 마칠 때마다 늘림 (실패해도 늘려 진행 중이면 다음 읽기를 다시 예약)
+  const [loadCount, setLoadCount] = useState(0);
+  // 지금 보고 있는 글 (다른 글로 바뀐 뒤 늦게 온 이전 글의 응답은 버림)
+  const currentPostId = useRef(postId);
   const isActive = enabled && postId !== null;
+
+  useEffect(() => {
+    currentPostId.current = postId;
+  }, [postId]);
 
   const load = useCallback(async () => {
     if (!postId) return;
 
     try {
-      setStatuses((await readTranslationStatus(postId)) ?? []);
+      const next = await readTranslationStatus(postId);
+
+      if (currentPostId.current === postId) {
+        setStatuses(next ?? []);
+      }
     } catch (error) {
       reportError(error, 'studio.translation-status');
+    } finally {
+      if (currentPostId.current === postId) {
+        setLoadCount((count) => count + 1);
+      }
     }
   }, [postId]);
 
@@ -100,14 +116,14 @@ const TranslationStatus = ({
 
   const isRunning = statuses.some((status) => status.state === 'running');
 
-  // 진행 중이면 잠시 뒤 다시 읽음
+  // 진행 중이면 읽기를 마칠 때마다 잠시 뒤 다시 읽음 (읽기가 실패해도 이어서)
   useEffect(() => {
     if (!isActive || !isRunning) return;
 
     const timer = setTimeout(() => void load(), POLL_MS);
 
     return () => clearTimeout(timer);
-  }, [isActive, isRunning, statuses, load]);
+  }, [isActive, isRunning, loadCount, load]);
 
   const retry = async () => {
     if (!postId || isPending) return;

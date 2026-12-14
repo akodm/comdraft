@@ -14,6 +14,7 @@ import {
   type TranslationErrorCode,
   type TranslationSource,
 } from '@/lib/translation/contract';
+import { isOverDailyLimit } from '@/lib/translation/rules';
 import { buildTranslatedValues } from '@/lib/translation/values';
 
 /**
@@ -85,6 +86,10 @@ export const loadTranslationContext = async (
  * - 15분 넘게 진행 중인 이 글의 작업은 timed_out 으로 정리
  * - 같은 글·언어로 진행 중인 작업은 superseded 로 바꿈 (그 작업의 번역 함수는 저장 단계에서 멈춤)
  */
+export type CreateTranslationJobsResult =
+  | { status: 'created'; jobIds: string[] }
+  | { status: 'daily_limit' };
+
 export const createTranslationJobs = async (input: {
   userId: string;
   postId: string;
@@ -92,9 +97,29 @@ export const createTranslationJobs = async (input: {
   sourceUpdatedAt: Date;
   source: TranslationSource;
   targets: Locale[];
-}): Promise<string[]> => {
+}): Promise<CreateTranslationJobsResult> => {
   return db.transaction(async (tx) => {
     const active = inArray(postTranslationJob.status, ['queued', 'running']);
+
+    // 같은 사용자의 요청은 줄 세워 하루 상한을 이 안에서 다시 셈 (동시 요청이 밖의 검사를 함께 통과해도 넘지 않게,
+    // 같은 글·언어의 동시 요청도 대체 → 넣기가 차례로 일어나 진행 중 유일 인덱스에 걸리지 않음)
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`translation:${input.userId}`}))`,
+    );
+
+    const [recent] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(postTranslationJob)
+      .where(
+        and(
+          eq(postTranslationJob.userId, input.userId),
+          gt(postTranslationJob.createdAt, new Date(Date.now() - DAY_MS)),
+        ),
+      );
+
+    if (isOverDailyLimit(recent?.count ?? 0, input.targets.length)) {
+      return { status: 'daily_limit' };
+    }
 
     await tx
       .update(postTranslationJob)
@@ -140,7 +165,7 @@ export const createTranslationJobs = async (input: {
       )
       .returning({ id: postTranslationJob.id });
 
-    return rows.map((row) => row.id);
+    return { status: 'created', jobIds: rows.map((row) => row.id) };
   });
 };
 

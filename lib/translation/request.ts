@@ -72,7 +72,7 @@ export async function requestPostTranslation(
     return { status: 'rejected', code: 'not_found' };
   }
 
-  const jobIds = await createTranslationJobs({
+  const created = await createTranslationJobs({
     userId,
     postId,
     sourceLocale: source.locale,
@@ -80,6 +80,13 @@ export async function requestPostTranslation(
     source: source.value,
     targets,
   });
+
+  // 동시에 들어온 다른 요청이 먼저 상한을 채움
+  if (created.status === 'daily_limit') {
+    return { status: 'rejected', code: 'daily_limit' };
+  }
+
+  const { jobIds } = created;
   const runner = getTranslationRunner(kind);
   let failed = false;
 

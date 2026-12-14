@@ -53,6 +53,10 @@ export interface TranslationRequestFacts {
  * - 순서: 기능 꺼짐 → 글·소유·종류·원문 → 글 조치 → 사용자 밴 → AI 중지 → 글자 수 → 하루 요청 수
  * - 남의 글·없는 글·회차는 같은 not_found (글 존재를 드러내지 않음)
  */
+// 지난 24시간 작업 수에 이번 대상 언어 수를 더하면 하루 상한을 넘는지 (요청 검사와 작업 만들기가 같이 씀)
+export const isOverDailyLimit = (recentJobCount: number, targetCount: number) =>
+  recentJobCount + targetCount > TRANSLATION_DAILY_LIMIT;
+
 export const checkTranslationRequest = (
   facts: TranslationRequestFacts,
 ): TranslationErrorCode | null => {
@@ -73,7 +77,7 @@ export const checkTranslationRequest = (
   if (facts.userBanned) return 'user_banned';
   if (facts.servicePaused) return 'service_paused';
   if (facts.translatableChars > TRANSLATION_MAX_CHARS) return 'too_long';
-  if (facts.recentJobCount + facts.targetCount > TRANSLATION_DAILY_LIMIT) {
+  if (isOverDailyLimit(facts.recentJobCount, facts.targetCount)) {
     return 'daily_limit';
   }
 

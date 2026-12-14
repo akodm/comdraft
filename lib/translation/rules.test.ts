@@ -6,6 +6,7 @@ import {
 } from '@/lib/translation/contract';
 import {
   checkTranslationRequest,
+  isOverDailyLimit,
   getTranslationRunnerKind,
   resolveTranslationState,
   targetLocalesFor,
@@ -111,6 +112,14 @@ describe('checkTranslationRequest', () => {
         facts({ translatableChars: TRANSLATION_MAX_CHARS }),
       ),
     ).toBeNull();
+  });
+});
+
+describe('isOverDailyLimit', () => {
+  it('지난 24시간 작업 수 + 이번 대상 수가 10을 넘으면 true', () => {
+    expect(isOverDailyLimit(9, 1)).toBe(false);
+    expect(isOverDailyLimit(10, 1)).toBe(true);
+    expect(isOverDailyLimit(0, 11)).toBe(true);
   });
 });
 
