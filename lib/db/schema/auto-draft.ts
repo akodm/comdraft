@@ -46,6 +46,8 @@ export const repositoryAutoDraft = comdraftSchema.table(
       .default(['h2', 'list', 'code'])
       .notNull(),
     model: text('model').$type<GenerationModel>().default('haiku').notNull(),
+    // 자동 초안(일반 글)을 게시할 때 번역 요청을 기본으로 켤지 (커밋 제목의 translate 단어는 이 값과 무관하게 켬)
+    translate: boolean('translate').default(false).notNull(),
     // 이 SHA 까지의 커밋은 자동 초안 대상에서 제외 (null 이면 제한 없음)
     boundarySha: text('boundary_sha'),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })

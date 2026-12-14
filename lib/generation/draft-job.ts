@@ -63,6 +63,8 @@ export interface DraftJobRequest extends ParsedRequest {
   draftKind: DraftKind;
   // 이 작업이 자동 초안 경계를 먼저 가져갔는지 (실패 때 되돌릴 대상 표시)
   boundaryClaimed: boolean;
+  // 새 초안의 게시 창 번역 체크박스 기본값 (자동 초안만 지정, 없으면 false)
+  translateOnPublish?: boolean;
 }
 
 // 초안 작업 만들기 결과
@@ -151,6 +153,7 @@ const insertDraftJob = async (
       userId,
       repositoryId,
       kind: request.draftKind,
+      translateOnPublish: request.translateOnPublish === true,
     });
 
     if (request.referenceUrls.length > 0) {

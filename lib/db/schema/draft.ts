@@ -81,6 +81,10 @@ export const draft = comdraftSchema.table(
     status: text('status').$type<DraftStatus>().default('draft').notNull(),
     // 초안 종류 (post: 일반 글, comlog: 프로젝트 회차)
     kind: text('kind').$type<DraftKind>().default('post').notNull(),
+    // 게시 창의 "번역본도 함께 게시" 기본값 (커밋 트리거 translate 단어나 저장소 설정으로 만든 일반 글 초안만 true)
+    translateOnPublish: boolean('translate_on_publish')
+      .default(false)
+      .notNull(),
     // 'post log' 로 함께 만든 짝 초안 (상세 페이지 링크용, 짝이 지워지면 null)
     pairedDraftId: text('paired_draft_id').references(
       (): AnyPgColumn => draft.id,

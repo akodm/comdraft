@@ -39,6 +39,7 @@ const target = (
   setting: {
     prompt: '프리셋',
     options: { ...DEFAULT_PROMPT_OPTIONS, model: 'haiku' },
+    translate: false,
     boundarySha: OLD,
     ...over,
   },
@@ -237,6 +238,57 @@ describe('runAutoDraft', () => {
       githubToken: 'tok',
     });
     expect(deps.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it('게시할 때 번역: translate 단어나 저장소 설정이면 일반 글 초안에 표시, 회차에는 표시하지 않음', async () => {
+    const cases = [
+      { setting: false, options: {}, expected: false },
+      { setting: false, options: { translate: true as const }, expected: true },
+      { setting: true, options: {}, expected: true },
+    ];
+
+    for (const { setting, options, expected } of cases) {
+      const deps = makeDeps();
+
+      await runAutoDraft(
+        target({ translate: setting }),
+        push('c3', options),
+        deps,
+      );
+      expect(deps.createDraftJobs).toHaveBeenCalledWith(
+        'u1',
+        'r1',
+        [
+          expect.objectContaining({
+            draftKind: 'post',
+            translateOnPublish: expected,
+          }),
+        ],
+        'en',
+      );
+    }
+
+    const deps = makeDeps();
+    await runAutoDraft(
+      target({ translate: true }, true),
+      push('c3', { translate: true, targets: { post: true, log: true } }),
+      deps,
+    );
+    expect(deps.createDraftJobs).toHaveBeenCalledWith(
+      'u1',
+      'r1',
+      [
+        expect.objectContaining({
+          draftKind: 'post',
+          translateOnPublish: true,
+        }),
+        expect.objectContaining({
+          draftKind: 'comlog',
+          translateOnPublish: false,
+        }),
+      ],
+      'en',
+    );
   });
 
   it('빈 트리거 확인은 트리거 커밋에만, 빈 트리거는 묶음에서 빠지고 경계는 푸시 끝', async () => {

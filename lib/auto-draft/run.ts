@@ -15,6 +15,7 @@ import {
   consumedScopeFor,
   mergeTriggerOptions,
   resolveTriggerKinds,
+  shouldTranslateOnPublish,
   type ConsumedScope,
 } from '@/lib/auto-draft/trigger';
 import type { TriggerPush } from '@/lib/auto-draft/webhook';
@@ -535,6 +536,11 @@ async function tryStartBatch(
     triggerSha: push.trigger.sha,
     draftKind: kind,
     boundaryClaimed: claimTo !== null,
+    translateOnPublish: shouldTranslateOnPublish(
+      kind,
+      push.trigger.options,
+      setting.translate,
+    ),
   }));
 
   let created: CreateDraftJobsResult;

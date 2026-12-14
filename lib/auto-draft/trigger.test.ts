@@ -5,6 +5,7 @@ import {
   mergeTriggerOptions,
   parseTrigger,
   resolveTriggerKinds,
+  shouldTranslateOnPublish,
 } from '@/lib/auto-draft/trigger';
 
 // options.ts 가 Lingui 매크로를 쓰므로 테스트에서는 대체한다
@@ -36,6 +37,21 @@ describe('parseTrigger', () => {
   it('같은 종류는 앞의 값을 쓴다', () => {
     expect(parseTrigger('[comdraft] short long')).toEqual({
       length: 'short',
+      targets: NO_TARGETS,
+    });
+  });
+
+  it('translate 단어가 있으면 게시할 때 번역 요청을 켠다 (대소문자 무관, 다른 옵션과 함께)', () => {
+    expect(parseTrigger('[comdraft] translate')).toEqual({
+      translate: true,
+      targets: NO_TARGETS,
+    });
+    expect(parseTrigger('[comdraft] post Translate short')).toEqual({
+      translate: true,
+      length: 'short',
+      targets: { post: true, log: false },
+    });
+    expect(parseTrigger('[comdraft] translated')).toEqual({
       targets: NO_TARGETS,
     });
   });
@@ -123,5 +139,21 @@ describe('mergeTriggerOptions', () => {
     });
     expect(merged).toEqual({ ...DEFAULT_PROMPT_OPTIONS, length: 'long' });
     expect(merged).not.toBe(DEFAULT_PROMPT_OPTIONS);
+  });
+});
+
+describe('shouldTranslateOnPublish', () => {
+  it('일반 글은 트리거 단어나 저장소 설정 중 하나라도 켜져 있으면 true', () => {
+    expect(shouldTranslateOnPublish('post', {}, false)).toBe(false);
+    expect(shouldTranslateOnPublish('post', { translate: true }, false)).toBe(
+      true,
+    );
+    expect(shouldTranslateOnPublish('post', {}, true)).toBe(true);
+  });
+
+  it('회차는 번역하지 않음', () => {
+    expect(shouldTranslateOnPublish('comlog', { translate: true }, true)).toBe(
+      false,
+    );
   });
 });

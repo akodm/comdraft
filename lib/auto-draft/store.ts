@@ -50,6 +50,8 @@ export interface AutoDraftSetting {
   enabled: boolean;
   prompt: string;
   options: PromptOptions;
+  // 자동 초안(일반 글)을 게시할 때 번역 요청을 기본으로 켤지
+  translate: boolean;
   boundarySha: string | null;
 }
 
@@ -65,6 +67,7 @@ export interface PushTarget {
   setting: {
     prompt: string;
     options: PromptOptions;
+    translate: boolean;
     boundarySha: string | null;
   };
 }
@@ -134,6 +137,7 @@ export async function getAutoDraftSetting(
     enabled: row.enabled,
     prompt: row.prompt,
     options: toOptions(row),
+    translate: row.translate,
     boundarySha: row.boundarySha,
   };
 }
@@ -142,10 +146,11 @@ export async function getAutoDraftSetting(
 export async function saveAutoDraftSetting(
   userId: string,
   repositoryId: string,
-  values: { prompt: string; options: PromptOptions },
+  values: { prompt: string; options: PromptOptions; translate: boolean },
 ): Promise<void> {
   const columns = {
     prompt: values.prompt,
+    translate: values.translate,
     tone: values.options.tone,
     postType: values.options.postType,
     length: values.options.length,
@@ -494,6 +499,7 @@ export async function findPushTargets(
       length: repositoryAutoDraft.length,
       requiredBlocks: repositoryAutoDraft.requiredBlocks,
       model: repositoryAutoDraft.model,
+      translate: repositoryAutoDraft.translate,
       boundarySha: repositoryAutoDraft.boundarySha,
       comlogEnabled: comlogProject.enabled,
     })
@@ -549,6 +555,7 @@ export async function findPushTargets(
     setting: {
       prompt: row.prompt,
       options: toOptions(row),
+      translate: row.translate,
       boundarySha: row.boundarySha,
     },
   }));

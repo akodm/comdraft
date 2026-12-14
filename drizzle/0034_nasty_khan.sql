@@ -1,0 +1,2 @@
+ALTER TABLE "comdraft"."draft" ADD COLUMN "translate_on_publish" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "comdraft"."repository_auto_draft" ADD COLUMN "translate" boolean DEFAULT false NOT NULL;

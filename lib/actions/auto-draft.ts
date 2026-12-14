@@ -32,6 +32,7 @@ import {
 } from '@/lib/studio/options';
 import { getStudioRepository, isOwnedDraft } from '@/lib/studio/queries';
 import { reportError } from '@/lib/observability/report-error';
+import { isTranslationEnabled } from '@/lib/translation/rules';
 
 export type AutoDraftSettingsResult =
   | {
@@ -39,6 +40,10 @@ export type AutoDraftSettingsResult =
       enabled: boolean;
       prompt: string;
       options: PromptOptions;
+      // 자동 초안(일반 글)을 게시할 때 번역 요청을 기본으로 켤지
+      translate: boolean;
+      // 번역 기능을 쓸 수 있는지 (꺼져 있으면 번역 설정을 숨김)
+      translationEnabled: boolean;
       // 이 등급에서 고를 수 있는 모델 (옵션 화면의 잠금 표시용)
       allowedModels: GenerationModel[];
     }
@@ -71,6 +76,8 @@ export async function getAutoDraftSettings(
     prompt: setting?.prompt ?? '',
     // 저장된 worklog(회차 전용)는 고를 수 있는 값으로 보여 줌 (그대로 두면 저장이 invalid 로 거부됨)
     options: fitOptionsToKind('post', setting?.options ?? INITIAL_OPTIONS),
+    translate: setting?.translate ?? false,
+    translationEnabled: isTranslationEnabled(),
     allowedModels: getAllowedModels(user.role),
   };
 }
@@ -83,10 +90,11 @@ export type SaveAutoDraftSettingsResult =
  * 저장소 설정: 자동 초안 요청 문구와 기본 옵션 저장
  * - 문구는 비어 있어도 저장 (비어 있으면 실행이 no_preset 으로 기록됨), 앞뒤 공백을 지운 뒤 4,000자 이하
  * - 등급이 쓸 수 없는 모델이면 model_locked, 고를 수 없는 글 종류(worklog)면 invalid
+ * - translate: 게시할 때 번역 요청 기본값 (불리언이 아니면 invalid)
  */
 export async function saveAutoDraftSettings(
   repositoryId: string,
-  input: { prompt: unknown; options: unknown },
+  input: { prompt: unknown; options: unknown; translate: unknown },
 ): Promise<SaveAutoDraftSettingsResult> {
   const { user } = await requireSession();
   const repository = await getStudioRepository(user.id, repositoryId);
@@ -98,8 +106,10 @@ export async function saveAutoDraftSettings(
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : null;
   // 기본 옵션은 일반 글 트리거에 쓰이므로 worklog(회차 전용) 같은 고를 수 없는 글 종류는 거부
   const options = parseSelectablePromptOptions(input?.options);
+  const translate = input?.translate;
 
   if (
+    typeof translate !== 'boolean' ||
     prompt === null ||
     prompt.length > MAX_GENERATION_PROMPT_LENGTH ||
     !options
@@ -111,7 +121,11 @@ export async function saveAutoDraftSettings(
     return { status: 'model_locked' };
   }
 
-  await saveAutoDraftSetting(user.id, repository.id, { prompt, options });
+  await saveAutoDraftSetting(user.id, repository.id, {
+    prompt,
+    options,
+    translate,
+  });
 
   return { status: 'ok' };
 }

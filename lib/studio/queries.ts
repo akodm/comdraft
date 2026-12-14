@@ -365,6 +365,7 @@ export const getStudioDraft = async (
       title: draft.title,
       status: draft.status,
       kind: draft.kind,
+      translateOnPublish: draft.translateOnPublish,
       pairedDraftId: draft.pairedDraftId,
       visibility: post.visibility,
       createdAt: draft.createdAt,
@@ -461,7 +462,7 @@ export const getStudioDraft = async (
     publishTranslation: {
       enabled: row.kind === 'post' && isTranslationEnabled(),
       sourceLocale: postLocale ?? draftLocale,
-      requested: false,
+      requested: row.translateOnPublish,
       hasTranslation,
     },
   };
