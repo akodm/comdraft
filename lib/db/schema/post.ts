@@ -63,6 +63,9 @@ export const post = comdraftSchema.table(
       .defaultNow()
       .notNull(),
     // 마지막으로 다시 게시한 시각 (다시 게시할 때 명시적으로 설정)
+    // 지켜야 할 규칙: 이 값은 원문 행(post_translation)과 같은 트랜잭션에서만 올린다.
+    // 보정 SQL(scripts/post-translation-backfill.sql)이 "원문 행이 이 값보다 오래됨"을 옛 코드가 쓴 흔적으로 보고 옛 칸으로 덮기 때문
+    // (번역 완료 등 다른 이유로 이 값만 올리면 보정 SQL 이 최신 원문을 옛 값으로 덮을 수 있음)
     updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 })
       .defaultNow()
       .notNull(),
@@ -159,7 +162,10 @@ export const postTranslation = comdraftSchema.table(
     uniqueIndex('post_translation_original_unique')
       .on(table.postId)
       .where(sql`${table.origin} = 'original'`),
-    check('post_translation_locale_check', sql`${table.locale} in ('ko', 'en')`),
+    check(
+      'post_translation_locale_check',
+      sql`${table.locale} in ('ko', 'en')`,
+    ),
     check(
       'post_translation_origin_check',
       sql`${table.origin} in ('original', 'machine')`,

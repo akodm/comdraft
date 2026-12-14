@@ -188,7 +188,7 @@ export const firstImageSrc = (content: AnyColumn | SQL) =>
 
 export interface PostListItem {
   id: string;
-  // 고른 언어 행의 언어 (링크는 이 언어 주소로 걸어 상세에서 다시 이동하지 않게)
+  // 고른 언어 행의 언어 (필터 언어 → 화면 언어 → 원문 순, 링크 언어는 목록 페이지가 필터로 정함)
   locale: Locale;
   slug: string;
   title: string;
