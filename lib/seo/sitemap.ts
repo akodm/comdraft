@@ -36,7 +36,8 @@ const localizedEntries = (
 /**
  * 사이트맵 항목
  * - 메인·목록: 언어마다 한 줄씩, 서로를 hreflang 으로 가리킴
- * - 공개 글: 본문이 있는 언어마다 한 줄(그 언어 slug, 퍼센트 인코딩), 다시 게시하면 바뀌는 수정 시각
+ * - 공개 글: 본문이 있는 언어마다 한 줄(그 언어 slug, 퍼센트 인코딩)과 그 언어 본문의 수정 시각
+ *   (원문은 다시 게시할 때, 번역본은 번역이 끝날 때 바뀜)
  *   번역본이 있으면 서로를 hreflang 으로 가리키고 x-default 는 원문 주소
  * - posts 는 공개·임시 조치 아님·일반 글만 (조회에서 거름)
  */
@@ -58,7 +59,7 @@ export const buildSitemapEntries = (
 
     return post.languages.map((language) => ({
       url: getPostLanguageUrl(origin, post.id, language),
-      lastModified: post.updatedAt,
+      lastModified: language.updatedAt,
       changeFrequency: 'monthly' as const,
       ...(languages ? { alternates: { languages } } : {}),
     }));

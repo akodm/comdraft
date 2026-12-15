@@ -62,21 +62,27 @@ export const buildPostLanguageUrls = (
 };
 
 /** 언어 목록을 서비스 언어 순서(LOCALES)로 (hreflang·사이트맵 줄 순서를 고정) */
-export const sortPostLanguages = (languages: PostLanguage[]): PostLanguage[] =>
+export const sortPostLanguages = <T extends PostLanguage>(
+  languages: T[],
+): T[] =>
   [...languages].sort(
     (a, b) => LOCALES.indexOf(a.locale) - LOCALES.indexOf(b.locale),
   );
+
+/** 사이트맵의 언어 하나: 그 언어 본문 행의 수정 시각 (원문은 게시, 번역본은 번역이 끝난 때) */
+export interface DatedPostLanguage extends PostLanguage {
+  updatedAt: Date;
+}
 
 /** 글 하나와 본문이 있는 언어들 (사이트맵 항목) */
 export interface PostWithLanguages {
   id: string;
   // 원문 언어 (번역본이 있을 때 x-default)
   sourceLocale: Locale;
-  updatedAt: Date;
-  languages: PostLanguage[];
+  languages: DatedPostLanguage[];
 }
 
-type PostLanguageRow = Omit<PostWithLanguages, 'languages'> & PostLanguage;
+type PostLanguageRow = Omit<PostWithLanguages, 'languages'> & DatedPostLanguage;
 
 /**
  * 게시글·언어 행 조인 결과를 글마다 한 항목으로 (사이트맵용)
@@ -87,15 +93,10 @@ export const groupPostLanguages = (
 ): PostWithLanguages[] => {
   const posts = new Map<string, PostWithLanguages>();
 
-  for (const { id, sourceLocale, updatedAt, locale, slug } of rows) {
-    const entry = posts.get(id) ?? {
-      id,
-      sourceLocale,
-      updatedAt,
-      languages: [],
-    };
+  for (const { id, sourceLocale, locale, slug, updatedAt } of rows) {
+    const entry = posts.get(id) ?? { id, sourceLocale, languages: [] };
 
-    entry.languages.push({ locale, slug });
+    entry.languages.push({ locale, slug, updatedAt });
     posts.set(id, entry);
   }
 
