@@ -7,10 +7,12 @@ import {
   buildSitemapEntries,
 } from '@/lib/seo/sitemap';
 
-// 캐시해 둔 사이트맵을 일주일마다 다시 만듦 (안전망)
-// - 공개 글 목록이 바뀌면 lib/seo/revalidate-sitemap 이 바로 다시 만들게 하고,
-//   일요일 0시(한국 시간) Vercel Schedules(/api/cron/sitemap)도 한 번 더 다시 만듦
-export const revalidate = 604800;
+// 캐시해 둔 사이트맵을 한 시간마다 다시 만듦
+// - 번역본은 게시 뒤 번역 함수가 따로 끝내므로, 그때 바로 다시 만들 곳이 없어 시간으로 맞춤
+// - 운영(Vercel)에서 게시 때 부르는 lib/seo/revalidate-sitemap 이 캐시를 비우지 못한 일이 있어
+//   (2026-12-15: 다시 게시한 글의 수정 시각이 그대로) 즉시 갱신에만 기대지 않음
+// - 다시 만들 때 공개 글 목록 조회 한 번 (요청이 있을 때만)
+export const revalidate = 3600;
 
 /**
  * 사이트맵: 언어별 메인·게시글 목록, 공개 글의 대표 주소 (일부 공개 글은 넣지 않음)
