@@ -13,7 +13,6 @@ import {
 import { LOCALE_LABELS } from '@/lib/i18n/config';
 import { reportError } from '@/lib/observability/report-error';
 import { getPostPath } from '@/lib/posts/post-path';
-import type { PublishTranslationOutcome } from '@/lib/translation/after-publish';
 import type { TranslationErrorCode } from '@/lib/translation/contract';
 import type { PostTranslationStatus } from '@/lib/translation/request';
 
@@ -36,16 +35,16 @@ const ERROR_MESSAGES: Record<TranslationErrorCode, MessageDescriptor> = {
   llm_failed: msg`AI 번역에 실패했습니다`,
 };
 
-// 게시 직후 결과 (어느 글의 결과인지 함께)
+// 게시는 됐지만 번역 요청이 거절된 결과 (어느 글의 결과인지 함께)
 export interface TranslationOutcomeEvent {
   postId: string;
-  outcome: PublishTranslationOutcome;
+  outcome: TranslationErrorCode;
 }
 
 interface TranslationStatusProps {
   // 게시된 일반 글 id (게시 전이거나 회차면 null)
   postId: string | null;
-  // 번역 기능을 쓸 수 있는 초안
+  // 번역 기능을 쓸 수 있는 초안 (게시된 글로 이동하는 중이면 false: 서버를 더 부르지 않음)
   enabled: boolean;
   lastOutcome: TranslationOutcomeEvent | null;
 }
@@ -102,17 +101,12 @@ const TranslationStatus = ({
     }
   }, [isActive, load]);
 
-  // 게시 직후 결과: 거절이면 사유, 요청됐으면 다시 읽음
+  // 게시 직후 번역 요청이 거절됐으면 사유를 보임 (요청됐으면 게시된 글로 이동하므로 여기 오지 않음)
   useEffect(() => {
     if (!isActive || !lastOutcome || lastOutcome.postId !== postId) return;
 
-    if (lastOutcome.outcome === 'requested') {
-      setRejection(null);
-      void load();
-    } else if (lastOutcome.outcome !== null) {
-      setRejection(lastOutcome.outcome);
-    }
-  }, [isActive, lastOutcome, postId, load]);
+    setRejection(lastOutcome.outcome);
+  }, [isActive, lastOutcome, postId]);
 
   const isRunning = statuses.some((status) => status.state === 'running');
 

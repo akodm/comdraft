@@ -171,7 +171,7 @@ msgstr "현재 비밀번호"
 msgid "조회 수"
 msgstr "조회 수"
 
-#: components/studio/draft-editor.tsx:529
+#: components/studio/draft-editor.tsx:532
 msgid "초안 본문"
 msgstr "초안 본문"
 
@@ -195,7 +195,7 @@ msgstr "대표 이미지를 바꾸는 중..."
 msgid "마지막 게시"
 msgstr "마지막 게시"
 
-#: components/studio/draft-editor.tsx:488
+#: components/studio/draft-editor.tsx:491
 msgid "설명 필요"
 msgstr "설명 필요"
 
@@ -304,11 +304,11 @@ msgstr "게시 · 일부 공개"
 msgid "꺼짐"
 msgstr "꺼짐"
 
-#: components/studio/publish-actions.tsx:380
+#: components/studio/publish-actions.tsx:388
 msgid "게시를 취소하면 공개 주소가 더 이상 열리지 않습니다"
 msgstr "게시를 취소하면 공개 주소가 더 이상 열리지 않습니다"
 
-#: components/studio/draft-editor.tsx:705
+#: components/studio/draft-editor.tsx:708
 msgid "마크다운 파일로 내보내기"
 msgstr "마크다운 파일로 내보내기"
 
@@ -403,7 +403,7 @@ msgstr "제목 4"
 msgid "유형"
 msgstr "유형"
 
-#: components/studio/draft-editor.tsx:498
+#: components/studio/draft-editor.tsx:501
 msgid "여기에 직접 작성해 주세요"
 msgstr "여기에 직접 작성해 주세요"
 
@@ -527,7 +527,7 @@ msgstr "GA4 조회 설정(GOOGLE_REPORT_CREDENTIALS)이 없어 트래픽을 볼 
 msgid "저장소 설정"
 msgstr "저장소 설정"
 
-#: components/studio/translation-status.tsx:179
+#: components/studio/translation-status.tsx:189
 msgid "{language} 번역에 실패했습니다"
 msgstr "{language} 번역에 실패했습니다"
 
@@ -578,11 +578,11 @@ msgstr "수정 이력이 없어요"
 msgid "세션"
 msgstr "세션"
 
-#: components/studio/translation-status.tsx:36
+#: components/studio/translation-status.tsx:35
 msgid "AI 번역에 실패했습니다"
 msgstr "AI 번역에 실패했습니다"
 
-#: components/studio/translation-status.tsx:32
+#: components/studio/translation-status.tsx:31
 msgid "번역을 시작하지 못했습니다"
 msgstr "번역을 시작하지 못했습니다"
 
@@ -594,7 +594,7 @@ msgstr "계정 정보를 불러오지 못했습니다."
 msgid "comlog"
 msgstr "comlog"
 
-#: components/studio/draft-editor.tsx:480
+#: components/studio/draft-editor.tsx:483
 msgid "결과·수치"
 msgstr "결과·수치"
 
@@ -679,7 +679,7 @@ msgstr "간단하게 시작하고 초안을 만들어 꾸준히 글을 만들어
 msgid "언어"
 msgstr "언어"
 
-#: components/studio/draft-editor.tsx:484
+#: components/studio/draft-editor.tsx:487
 msgid "배운 점"
 msgstr "배운 점"
 
@@ -793,7 +793,7 @@ msgstr "제목 없는 초안"
 msgid "문제 있는 게시글 찾아서 밴하기"
 msgstr "문제 있는 게시글 찾아서 밴하기"
 
-#: components/studio/publish-actions.tsx:263
+#: components/studio/publish-actions.tsx:271
 msgid "임시 조치된 글은 게시를 취소할 수 없습니다. 조치에 대한 문의는 운영자에게 해 주세요."
 msgstr "임시 조치된 글은 게시를 취소할 수 없습니다. 조치에 대한 문의는 운영자에게 해 주세요."
 
@@ -842,7 +842,7 @@ msgstr "게시글"
 msgid "짧은 시간에 너무 여러 번 바꿨습니다. 잠시 후 다시 시도해 주세요."
 msgstr "짧은 시간에 너무 여러 번 바꿨습니다. 잠시 후 다시 시도해 주세요."
 
-#: components/studio/draft-editor.tsx:770
+#: components/studio/draft-editor.tsx:774
 msgid "커밋을 선택하거나 코드를 직접 넣고 작성 요청을 보내면<0/>이곳에 초안이 만들어집니다."
 msgstr "커밋을 선택하거나 코드를 직접 넣고 작성 요청을 보내면<0/>이곳에 초안이 만들어집니다."
 
@@ -864,7 +864,7 @@ msgstr "제목 또는 작성자 검색"
 msgid "프로필 메뉴"
 msgstr "프로필 메뉴"
 
-#: components/studio/draft-editor.tsx:696
+#: components/studio/draft-editor.tsx:699
 msgid "HTML 파일로 내보내기"
 msgstr "HTML 파일로 내보내기"
 
@@ -918,7 +918,7 @@ msgstr "제외 취소"
 msgid "소개는 {COMLOG_INTRO_MAX_LENGTH}자까지 쓸 수 있습니다."
 msgstr "소개는 {COMLOG_INTRO_MAX_LENGTH}자까지 쓸 수 있습니다."
 
-#: components/studio/translation-status.tsx:25
+#: components/studio/translation-status.tsx:24
 msgid "번역할 글을 찾을 수 없습니다"
 msgstr "번역할 글을 찾을 수 없습니다"
 
@@ -976,11 +976,11 @@ msgstr "탈퇴하기"
 msgid "등급"
 msgstr "등급"
 
-#: components/studio/translation-status.tsx:167
+#: components/studio/translation-status.tsx:177
 msgid "{language} 번역 중입니다. 끝나면 자동으로 공개됩니다"
 msgstr "{language} 번역 중입니다. 끝나면 자동으로 공개됩니다"
 
-#: components/studio/draft-editor.tsx:496
+#: components/studio/draft-editor.tsx:499
 msgid "답은 1,000자까지 적을 수 있습니다"
 msgstr "답은 1,000자까지 적을 수 있습니다"
 
@@ -1014,7 +1014,7 @@ msgstr "추적 브랜치에 커밋이 없습니다."
 msgid "프로젝트가 일부 공개라 목록·검색에는 나오지 않아요"
 msgstr "프로젝트가 일부 공개라 목록·검색에는 나오지 않아요"
 
-#: components/studio/draft-editor.tsx:686
+#: components/studio/draft-editor.tsx:689
 msgid "저장하지 못했습니다"
 msgstr "저장하지 못했습니다"
 
@@ -1109,7 +1109,7 @@ msgstr "추적 브랜치 {branch}"
 msgid "{count, plural, other {커밋 #개}}"
 msgstr "{count, plural, other {커밋 #개}}"
 
-#: components/studio/publish-actions.tsx:270
+#: components/studio/publish-actions.tsx:278
 msgid "게시를 취소하지 못했습니다. 다시 시도해주세요."
 msgstr "게시를 취소하지 못했습니다. 다시 시도해주세요."
 
@@ -1179,7 +1179,7 @@ msgstr "개인 저장소"
 msgid "{name} 코드 다시 넣기"
 msgstr "{name} 코드 다시 넣기"
 
-#: components/studio/draft-editor.tsx:485
+#: components/studio/draft-editor.tsx:488
 #: lib/generation/blank-questions.ts:15
 msgid "이 부분에 배운 점을 작성해 주세요"
 msgstr "이 부분에 배운 점을 작성해 주세요"
@@ -1369,7 +1369,7 @@ msgstr "comdraft 로 작성한 기술 개발 블로그 글을 최신순으로 �
 msgid "GitHub 프로필로 연결되지 않습니다"
 msgstr "GitHub 프로필로 연결되지 않습니다"
 
-#: components/studio/translation-status.tsx:172
+#: components/studio/translation-status.tsx:182
 msgid "{language} 번역본이 공개돼 있습니다"
 msgstr "{language} 번역본이 공개돼 있습니다"
 
@@ -1395,7 +1395,7 @@ msgstr "{selectedCount}개 선택"
 msgid "서비스 이해를 위한 샘플 저장소와 초안입니다."
 msgstr "서비스 이해를 위한 샘플 저장소와 초안입니다."
 
-#: components/studio/draft-editor.tsx:614
+#: components/studio/draft-editor.tsx:617
 msgid "작성하지 않은 빈칸이 {count}개 있어요. 그대로 내보낼까요?"
 msgstr "작성하지 않은 빈칸이 {count}개 있어요. 그대로 내보낼까요?"
 
@@ -1467,7 +1467,7 @@ msgstr "다음 쪽"
 msgid "사용량이 모두 소진되어 작성하지 못했습니다."
 msgstr "사용량이 모두 소진되어 작성하지 못했습니다."
 
-#: components/studio/translation-status.tsx:34
+#: components/studio/translation-status.tsx:33
 msgid "번역하는 동안 원문이 다시 게시됐습니다"
 msgstr "번역하는 동안 원문이 다시 게시됐습니다"
 
@@ -1601,7 +1601,7 @@ msgstr "작성 요청이 너무 많습니다. 잠시 후 다시 시도해주세�
 msgid "이번 주 새 게시글"
 msgstr "이번 주 새 게시글"
 
-#: components/studio/draft-editor.tsx:476
+#: components/studio/draft-editor.tsx:479
 msgid "계기"
 msgstr "계기"
 
@@ -1712,7 +1712,7 @@ msgstr "로그인된 곳이 모두 끝나요."
 msgid "다듬고, 검토한 뒤 어디든."
 msgstr "다듬고, 검토한 뒤 어디든."
 
-#: components/studio/translation-status.tsx:31
+#: components/studio/translation-status.tsx:30
 msgid "새 번역 요청으로 대체됐습니다"
 msgstr "새 번역 요청으로 대체됐습니다"
 
@@ -1737,7 +1737,7 @@ msgstr "요청 문구"
 msgid "자동 초안 작성"
 msgstr "자동 초안 작성"
 
-#: components/studio/translation-status.tsx:189
+#: components/studio/translation-status.tsx:199
 msgid "보기"
 msgstr "보기"
 
@@ -1771,7 +1771,7 @@ msgstr "GitHub 에서 인증된 이메일을 확인할 수 없습니다. GitHub 
 msgid "Github 계정으로 로그인합니다"
 msgstr "Github 계정으로 로그인합니다"
 
-#: components/studio/draft-editor.tsx:477
+#: components/studio/draft-editor.tsx:480
 #: lib/generation/blank-questions.ts:13
 msgid "이 부분에 작업 계기를 작성해 주세요"
 msgstr "이 부분에 작업 계기를 작성해 주세요"
@@ -1944,7 +1944,7 @@ msgstr "기술 스택은 {max}개까지 넣을 수 있습니다"
 msgid "comdraft 가 처리하는 개인정보 항목과 이용 목적, AI 초안 작성을 위한 제3자 전송, 보유 기간과 이용자의 권리를 안내합니다."
 msgstr "comdraft 가 처리하는 개인정보 항목과 이용 목적, AI 초안 작성을 위한 제3자 전송, 보유 기간과 이용자의 권리를 안내합니다."
 
-#: components/studio/draft-editor.tsx:495
+#: components/studio/draft-editor.tsx:498
 msgid "AI 가 다듬는 중이에요"
 msgstr "AI 가 다듬는 중이에요"
 
@@ -2054,7 +2054,7 @@ msgstr "표로 보기"
 msgid "작성 요청을 입력해주세요."
 msgstr "작성 요청을 입력해주세요."
 
-#: components/studio/translation-status.tsx:26
+#: components/studio/translation-status.tsx:25
 msgid "임시 조치된 글은 번역할 수 없습니다"
 msgstr "임시 조치된 글은 번역할 수 없습니다"
 
@@ -2279,7 +2279,7 @@ msgstr "최근 {range}일 일별 방문자·세션·페이지뷰 (GA4)"
 msgid "Github Commit 을 기술 블로그의 초안으로 활용하고, <0/>다듬어 어디든 게시하세요."
 msgstr "Github Commit 을 기술 블로그의 초안으로 활용하고, <0/>다듬어 어디든 게시하세요."
 
-#: components/studio/draft-editor.tsx:471
+#: components/studio/draft-editor.tsx:474
 msgid "내용을 입력하세요"
 msgstr "내용을 입력하세요"
 
@@ -2329,7 +2329,7 @@ msgstr "GitHub 커밋과 PR 을 골라 AI 가 기술 개발 블로그 초안을 
 msgid "{resetTime} 초기화"
 msgstr "{resetTime} 초기화"
 
-#: components/studio/draft-editor.tsx:489
+#: components/studio/draft-editor.tsx:492
 #: lib/generation/blank-questions.ts:16
 msgid "이 부분은 자세한 설명이 필요합니다"
 msgstr "이 부분은 자세한 설명이 필요합니다"
@@ -2478,12 +2478,12 @@ msgid "강의"
 msgstr "강의"
 
 #: components/admin/prompt-editor-form.tsx:61
-#: components/studio/draft-editor.tsx:683
+#: components/studio/draft-editor.tsx:686
 msgid "저장 중..."
 msgstr "저장 중..."
 
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:127
-#: components/studio/draft-editor.tsx:470
+#: components/studio/draft-editor.tsx:473
 msgid "제목"
 msgstr "제목"
 
@@ -2594,7 +2594,7 @@ msgstr "어드민 로그인"
 msgid "comlog 가 꺼져 있어 회차를 게시할 수 없습니다"
 msgstr "comlog 가 꺼져 있어 회차를 게시할 수 없습니다"
 
-#: components/studio/publish-actions.tsx:294
+#: components/studio/publish-actions.tsx:302
 msgid "게시 메뉴"
 msgstr "게시 메뉴"
 
@@ -2669,7 +2669,7 @@ msgstr "마지막 수정자"
 msgid "다시 로그인"
 msgstr "다시 로그인"
 
-#: components/studio/draft-editor.tsx:675
+#: components/studio/draft-editor.tsx:678
 msgid "빈칸 {emptyBlankCount}개"
 msgstr "빈칸 {emptyBlankCount}개"
 
@@ -2743,11 +2743,11 @@ msgstr "force push 로 올라와 제외된 커밋입니다"
 msgid "{total}단계 중 {step}단계"
 msgstr "{total}단계 중 {step}단계"
 
-#: components/studio/translation-status.tsx:35
+#: components/studio/translation-status.tsx:34
 msgid "번역 결과가 원문 구조와 맞지 않았습니다"
 msgstr "번역 결과가 원문 구조와 맞지 않았습니다"
 
-#: components/studio/translation-status.tsx:27
+#: components/studio/translation-status.tsx:26
 msgid "이용이 제한된 계정은 번역을 요청할 수 없습니다"
 msgstr "이용이 제한된 계정은 번역을 요청할 수 없습니다"
 
@@ -2760,7 +2760,7 @@ msgstr "회차 수"
 msgid "feat: 이미지 지연 로딩 적용"
 msgstr "feat: 이미지 지연 로딩 적용"
 
-#: components/studio/translation-status.tsx:24
+#: components/studio/translation-status.tsx:23
 msgid "지금은 번역 기능을 쓸 수 없습니다"
 msgstr "지금은 번역 기능을 쓸 수 없습니다"
 
@@ -2801,7 +2801,7 @@ msgstr "만든 시각"
 msgid "GitHub 로 이동 중..."
 msgstr "GitHub 로 이동 중..."
 
-#: components/studio/draft-editor.tsx:472
+#: components/studio/draft-editor.tsx:475
 msgid "복사했습니다"
 msgstr "복사했습니다"
 
@@ -2817,9 +2817,9 @@ msgstr "system 문장은 저장할 때의 옵션 표 내용을 그대로 담아�
 msgid "comlog 가 꺼져 있어 회차를 볼 수만 있습니다. 저장소 설정에서 다시 켤 수 있어요."
 msgstr "comlog 가 꺼져 있어 회차를 볼 수만 있습니다. 저장소 설정에서 다시 켤 수 있어요."
 
-#: components/studio/publish-actions.tsx:347
-#: components/studio/publish-actions.tsx:378
-#: components/studio/publish-actions.tsx:382
+#: components/studio/publish-actions.tsx:355
+#: components/studio/publish-actions.tsx:386
+#: components/studio/publish-actions.tsx:390
 msgid "게시 취소"
 msgstr "게시 취소"
 
@@ -2837,12 +2837,12 @@ msgstr "작업 정보"
 msgid "추가"
 msgstr "추가"
 
-#: components/studio/translation-status.tsx:28
+#: components/studio/translation-status.tsx:27
 msgid "AI 기능이 잠시 중지돼 있어 번역을 요청할 수 없습니다"
 msgstr "AI 기능이 잠시 중지돼 있어 번역을 요청할 수 없습니다"
 
 #. placeholder {0}: i18n._(ERROR_MESSAGES[rejection])
-#: components/studio/translation-status.tsx:201
+#: components/studio/translation-status.tsx:211
 msgid "번역을 요청하지 못했습니다: {0}"
 msgstr "번역을 요청하지 못했습니다: {0}"
 
@@ -2854,7 +2854,7 @@ msgstr "기본 옵션 펼치기"
 msgid "키"
 msgstr "키"
 
-#: components/studio/draft-editor.tsx:481
+#: components/studio/draft-editor.tsx:484
 #: lib/generation/blank-questions.ts:14
 msgid "이 부분에 결과나 수치를 작성해 주세요"
 msgstr "이 부분에 결과나 수치를 작성해 주세요"
@@ -2893,7 +2893,7 @@ msgstr "등급별"
 msgid "이용이 제한된 계정이라 로그인할 수 없어요."
 msgstr "이용이 제한된 계정이라 로그인할 수 없어요."
 
-#: components/studio/draft-editor.tsx:659
+#: components/studio/draft-editor.tsx:662
 msgid "초안 편집"
 msgstr "초안 편집"
 
@@ -2946,7 +2946,7 @@ msgstr "글 유형"
 msgid "이미지를 너무 자주 올렸습니다. 잠시 후 다시 시도해 주세요."
 msgstr "이미지를 너무 자주 올렸습니다. 잠시 후 다시 시도해 주세요."
 
-#: components/studio/draft-editor.tsx:493
+#: components/studio/draft-editor.tsx:496
 msgid "그대로 넣기"
 msgstr "그대로 넣기"
 
@@ -2999,7 +2999,7 @@ msgstr "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주�
 msgid "예시"
 msgstr "예시"
 
-#: components/studio/draft-editor.tsx:492
+#: components/studio/draft-editor.tsx:495
 msgid "AI 로 다듬기"
 msgstr "AI 로 다듬기"
 
@@ -3054,7 +3054,7 @@ msgstr "GitHub 프로필 사진과 링크 보이기"
 msgid "길이"
 msgstr "길이"
 
-#: components/studio/draft-editor.tsx:472
+#: components/studio/draft-editor.tsx:475
 msgid "코드 복사"
 msgstr "코드 복사"
 
@@ -3163,7 +3163,7 @@ msgstr "참고 링크는 최대 {MAX_REFERENCE_LINKS}개까지 추가할 수 있
 
 #: components/auth/commit-to-draft-motion.tsx:141
 #: components/main/sample-draft-editor.tsx:81
-#: components/studio/publish-actions.tsx:285
+#: components/studio/publish-actions.tsx:293
 #: components/studio/publish-dialog.tsx:155
 #: components/studio/publish-dialog.tsx:316
 msgid "게시하기"
@@ -3187,7 +3187,7 @@ msgstr "저장소를 더 불러오는 중..."
 msgid "접근 권한이 없거나 설치에 포함되지 않은 저장소입니다."
 msgstr "접근 권한이 없거나 설치에 포함되지 않은 저장소입니다."
 
-#: components/studio/publish-actions.tsx:283
+#: components/studio/publish-actions.tsx:291
 #: components/studio/publish-dialog.tsx:155
 #: components/studio/publish-dialog.tsx:316
 msgid "다시 게시"
@@ -3307,7 +3307,7 @@ msgstr "커밋으로 쓰는 AI 기술 블로그 초안"
 msgid "기본값 사용"
 msgstr "기본값 사용"
 
-#: components/studio/draft-editor.tsx:494
+#: components/studio/draft-editor.tsx:497
 msgid "지우기"
 msgstr "지우기"
 
@@ -3324,7 +3324,7 @@ msgstr "프로젝트 소개"
 msgid "글머리 기호 목록"
 msgstr "글머리 기호 목록"
 
-#: components/studio/translation-status.tsx:144
+#: components/studio/translation-status.tsx:154
 msgid "다시 번역"
 msgstr "다시 번역"
 
@@ -3344,7 +3344,7 @@ msgstr "이름에는 탭이나 줄바꿈을 넣을 수 없습니다."
 msgid "수정 시각"
 msgstr "수정 시각"
 
-#: components/studio/publish-actions.tsx:327
+#: components/studio/publish-actions.tsx:335
 msgid "글 보기"
 msgstr "글 보기"
 
@@ -3476,7 +3476,7 @@ msgstr "밴 해제"
 msgid "경험"
 msgstr "경험"
 
-#: components/studio/translation-status.tsx:33
+#: components/studio/translation-status.tsx:32
 msgid "번역 시간이 초과됐습니다"
 msgstr "번역 시간이 초과됐습니다"
 
@@ -3488,7 +3488,7 @@ msgstr "탈퇴하면 계정과 작성한 초안, 게시한 글, 업로드한 이
 msgid "제목 또는 작성자"
 msgstr "제목 또는 작성자"
 
-#: components/studio/translation-status.tsx:175
+#: components/studio/translation-status.tsx:185
 msgid "{language} 번역본은 이전 원문 기준입니다"
 msgstr "{language} 번역본은 이전 원문 기준입니다"
 
@@ -3547,7 +3547,7 @@ msgstr "커밋 내역 열기"
 msgid "다음 초기화"
 msgstr "다음 초기화"
 
-#: components/studio/translation-status.tsx:29
+#: components/studio/translation-status.tsx:28
 msgid "글이 길어 번역할 수 없습니다 (코드 제외 30,000자까지)"
 msgstr "글이 길어 번역할 수 없습니다 (코드 제외 30,000자까지)"
 
@@ -3608,7 +3608,7 @@ msgstr "저장소를 먼저 선택하세요"
 msgid "아직 게시된 글이 없습니다"
 msgstr "아직 게시된 글이 없습니다"
 
-#: components/studio/translation-status.tsx:30
+#: components/studio/translation-status.tsx:29
 msgid "오늘 번역 요청 횟수(10회)를 모두 썼습니다"
 msgstr "오늘 번역 요청 횟수(10회)를 모두 썼습니다"
 

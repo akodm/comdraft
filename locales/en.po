@@ -171,7 +171,7 @@ msgstr "Current password"
 msgid "조회 수"
 msgstr "Views"
 
-#: components/studio/draft-editor.tsx:529
+#: components/studio/draft-editor.tsx:532
 msgid "초안 본문"
 msgstr "Draft body"
 
@@ -195,7 +195,7 @@ msgstr "Changing cover image..."
 msgid "마지막 게시"
 msgstr "Last published"
 
-#: components/studio/draft-editor.tsx:488
+#: components/studio/draft-editor.tsx:491
 msgid "설명 필요"
 msgstr "Needs detail"
 
@@ -304,11 +304,11 @@ msgstr "Published · Unlisted"
 msgid "꺼짐"
 msgstr "Off"
 
-#: components/studio/publish-actions.tsx:380
+#: components/studio/publish-actions.tsx:388
 msgid "게시를 취소하면 공개 주소가 더 이상 열리지 않습니다"
 msgstr "If you unpublish, the public address will no longer open."
 
-#: components/studio/draft-editor.tsx:705
+#: components/studio/draft-editor.tsx:708
 msgid "마크다운 파일로 내보내기"
 msgstr "Export as Markdown file"
 
@@ -403,7 +403,7 @@ msgstr "Heading 4"
 msgid "유형"
 msgstr "Type"
 
-#: components/studio/draft-editor.tsx:498
+#: components/studio/draft-editor.tsx:501
 msgid "여기에 직접 작성해 주세요"
 msgstr "Write it here yourself"
 
@@ -527,7 +527,7 @@ msgstr "Traffic is unavailable because the GA4 credentials (GOOGLE_REPORT_CREDEN
 msgid "저장소 설정"
 msgstr "Repository settings"
 
-#: components/studio/translation-status.tsx:179
+#: components/studio/translation-status.tsx:189
 msgid "{language} 번역에 실패했습니다"
 msgstr "{language} translation failed"
 
@@ -578,11 +578,11 @@ msgstr "No revisions yet"
 msgid "세션"
 msgstr "Sessions"
 
-#: components/studio/translation-status.tsx:36
+#: components/studio/translation-status.tsx:35
 msgid "AI 번역에 실패했습니다"
 msgstr "The AI translation failed"
 
-#: components/studio/translation-status.tsx:32
+#: components/studio/translation-status.tsx:31
 msgid "번역을 시작하지 못했습니다"
 msgstr "Couldn't start the translation"
 
@@ -594,7 +594,7 @@ msgstr "Couldn't load your account details."
 msgid "comlog"
 msgstr "comlog"
 
-#: components/studio/draft-editor.tsx:480
+#: components/studio/draft-editor.tsx:483
 msgid "결과·수치"
 msgstr "Results & numbers"
 
@@ -679,7 +679,7 @@ msgstr "Start simply, generate drafts, and keep writing consistently."
 msgid "언어"
 msgstr "Language"
 
-#: components/studio/draft-editor.tsx:484
+#: components/studio/draft-editor.tsx:487
 msgid "배운 점"
 msgstr "Lessons learned"
 
@@ -793,7 +793,7 @@ msgstr "Untitled draft"
 msgid "문제 있는 게시글 찾아서 밴하기"
 msgstr "Find and ban problematic posts"
 
-#: components/studio/publish-actions.tsx:263
+#: components/studio/publish-actions.tsx:271
 msgid "임시 조치된 글은 게시를 취소할 수 없습니다. 조치에 대한 문의는 운영자에게 해 주세요."
 msgstr "Posts under a temporary moderation hold can't be unpublished. Please contact the operator about the hold."
 
@@ -842,7 +842,7 @@ msgstr "Posts"
 msgid "짧은 시간에 너무 여러 번 바꿨습니다. 잠시 후 다시 시도해 주세요."
 msgstr "You changed this too many times in a short while. Please try again shortly."
 
-#: components/studio/draft-editor.tsx:770
+#: components/studio/draft-editor.tsx:774
 msgid "커밋을 선택하거나 코드를 직접 넣고 작성 요청을 보내면<0/>이곳에 초안이 만들어집니다."
 msgstr "Select commits or enter code directly and send a request,<0/>and your draft will appear here."
 
@@ -864,7 +864,7 @@ msgstr "Search by title or author"
 msgid "프로필 메뉴"
 msgstr "Profile menu"
 
-#: components/studio/draft-editor.tsx:696
+#: components/studio/draft-editor.tsx:699
 msgid "HTML 파일로 내보내기"
 msgstr "Export as HTML file"
 
@@ -918,7 +918,7 @@ msgstr "Undo exclude"
 msgid "소개는 {COMLOG_INTRO_MAX_LENGTH}자까지 쓸 수 있습니다."
 msgstr "The intro can be up to {COMLOG_INTRO_MAX_LENGTH} characters."
 
-#: components/studio/translation-status.tsx:25
+#: components/studio/translation-status.tsx:24
 msgid "번역할 글을 찾을 수 없습니다"
 msgstr "Couldn't find the post to translate"
 
@@ -976,11 +976,11 @@ msgstr "Delete account"
 msgid "등급"
 msgstr "Plan"
 
-#: components/studio/translation-status.tsx:167
+#: components/studio/translation-status.tsx:177
 msgid "{language} 번역 중입니다. 끝나면 자동으로 공개됩니다"
 msgstr "Translating to {language}. It will be published automatically when done"
 
-#: components/studio/draft-editor.tsx:496
+#: components/studio/draft-editor.tsx:499
 msgid "답은 1,000자까지 적을 수 있습니다"
 msgstr "Answers can be up to 1,000 characters."
 
@@ -1014,7 +1014,7 @@ msgstr "There are no commits on the tracked branch."
 msgid "프로젝트가 일부 공개라 목록·검색에는 나오지 않아요"
 msgstr "The project is unlisted, so it doesn't appear in the list or search"
 
-#: components/studio/draft-editor.tsx:686
+#: components/studio/draft-editor.tsx:689
 msgid "저장하지 못했습니다"
 msgstr "Couldn't save"
 
@@ -1109,7 +1109,7 @@ msgstr "Tracked branch {branch}"
 msgid "{count, plural, other {커밋 #개}}"
 msgstr "{count, plural, one {# commit} other {# commits}}"
 
-#: components/studio/publish-actions.tsx:270
+#: components/studio/publish-actions.tsx:278
 msgid "게시를 취소하지 못했습니다. 다시 시도해주세요."
 msgstr "Couldn't unpublish. Please try again."
 
@@ -1179,7 +1179,7 @@ msgstr "Personal repository"
 msgid "{name} 코드 다시 넣기"
 msgstr "Add code {name} again"
 
-#: components/studio/draft-editor.tsx:485
+#: components/studio/draft-editor.tsx:488
 #: lib/generation/blank-questions.ts:15
 msgid "이 부분에 배운 점을 작성해 주세요"
 msgstr "Write what you learned here"
@@ -1369,7 +1369,7 @@ msgstr "The latest tech blog posts written with comdraft. Read real development 
 msgid "GitHub 프로필로 연결되지 않습니다"
 msgstr "Not linked to your GitHub profile"
 
-#: components/studio/translation-status.tsx:172
+#: components/studio/translation-status.tsx:182
 msgid "{language} 번역본이 공개돼 있습니다"
 msgstr "The {language} translation is published"
 
@@ -1395,7 +1395,7 @@ msgstr "{selectedCount} selected"
 msgid "서비스 이해를 위한 샘플 저장소와 초안입니다."
 msgstr "A sample repository and draft to show how the service works."
 
-#: components/studio/draft-editor.tsx:614
+#: components/studio/draft-editor.tsx:617
 msgid "작성하지 않은 빈칸이 {count}개 있어요. 그대로 내보낼까요?"
 msgstr "{count, plural, one {There is # unfilled blank.} other {There are # unfilled blanks.}} Export anyway?"
 
@@ -1467,7 +1467,7 @@ msgstr "Next page"
 msgid "사용량이 모두 소진되어 작성하지 못했습니다."
 msgstr "Couldn't write the draft because your usage has run out."
 
-#: components/studio/translation-status.tsx:34
+#: components/studio/translation-status.tsx:33
 msgid "번역하는 동안 원문이 다시 게시됐습니다"
 msgstr "The original was republished during translation"
 
@@ -1601,7 +1601,7 @@ msgstr "Too many requests. Please try again later."
 msgid "이번 주 새 게시글"
 msgstr "New posts this week"
 
-#: components/studio/draft-editor.tsx:476
+#: components/studio/draft-editor.tsx:479
 msgid "계기"
 msgstr "Motivation"
 
@@ -1712,7 +1712,7 @@ msgstr "All signed-in sessions will end."
 msgid "다듬고, 검토한 뒤 어디든."
 msgstr "Refine, review, publish anywhere."
 
-#: components/studio/translation-status.tsx:31
+#: components/studio/translation-status.tsx:30
 msgid "새 번역 요청으로 대체됐습니다"
 msgstr "Replaced by a newer translation request"
 
@@ -1737,7 +1737,7 @@ msgstr "Request"
 msgid "자동 초안 작성"
 msgstr "Automatic drafts"
 
-#: components/studio/translation-status.tsx:189
+#: components/studio/translation-status.tsx:199
 msgid "보기"
 msgstr "View"
 
@@ -1771,7 +1771,7 @@ msgstr "We couldn't find a verified email on GitHub. Make sure your primary GitH
 msgid "Github 계정으로 로그인합니다"
 msgstr "Sign in with your GitHub account."
 
-#: components/studio/draft-editor.tsx:477
+#: components/studio/draft-editor.tsx:480
 #: lib/generation/blank-questions.ts:13
 msgid "이 부분에 작업 계기를 작성해 주세요"
 msgstr "Write why you started this work here"
@@ -1944,7 +1944,7 @@ msgstr "You can add up to {max} technologies"
 msgid "comdraft 가 처리하는 개인정보 항목과 이용 목적, AI 초안 작성을 위한 제3자 전송, 보유 기간과 이용자의 권리를 안내합니다."
 msgstr "How comdraft handles personal information: what we collect and why, third-party transfer for AI drafts, retention, and your rights."
 
-#: components/studio/draft-editor.tsx:495
+#: components/studio/draft-editor.tsx:498
 msgid "AI 가 다듬는 중이에요"
 msgstr "AI is refining this"
 
@@ -2054,7 +2054,7 @@ msgstr "View as table"
 msgid "작성 요청을 입력해주세요."
 msgstr "Enter a request."
 
-#: components/studio/translation-status.tsx:26
+#: components/studio/translation-status.tsx:25
 msgid "임시 조치된 글은 번역할 수 없습니다"
 msgstr "Restricted posts can't be translated"
 
@@ -2279,7 +2279,7 @@ msgstr "Daily visitors, sessions and page views for the last {range} days (GA4)"
 msgid "Github Commit 을 기술 블로그의 초안으로 활용하고, <0/>다듬어 어디든 게시하세요."
 msgstr "Turn your GitHub commits into tech blog drafts, <0/>then polish and publish them anywhere."
 
-#: components/studio/draft-editor.tsx:471
+#: components/studio/draft-editor.tsx:474
 msgid "내용을 입력하세요"
 msgstr "Start writing"
 
@@ -2329,7 +2329,7 @@ msgstr "Pick GitHub commits and PRs, and AI quickly drafts your tech blog post. 
 msgid "{resetTime} 초기화"
 msgstr "Resets {resetTime}"
 
-#: components/studio/draft-editor.tsx:489
+#: components/studio/draft-editor.tsx:492
 #: lib/generation/blank-questions.ts:16
 msgid "이 부분은 자세한 설명이 필요합니다"
 msgstr "This part needs a detailed explanation"
@@ -2478,12 +2478,12 @@ msgid "강의"
 msgstr "Tutorial"
 
 #: components/admin/prompt-editor-form.tsx:61
-#: components/studio/draft-editor.tsx:683
+#: components/studio/draft-editor.tsx:686
 msgid "저장 중..."
 msgstr "Saving..."
 
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:127
-#: components/studio/draft-editor.tsx:470
+#: components/studio/draft-editor.tsx:473
 msgid "제목"
 msgstr "Title"
 
@@ -2594,7 +2594,7 @@ msgstr "Admin sign-in"
 msgid "comlog 가 꺼져 있어 회차를 게시할 수 없습니다"
 msgstr "comlog is off, so entries can't be published"
 
-#: components/studio/publish-actions.tsx:294
+#: components/studio/publish-actions.tsx:302
 msgid "게시 메뉴"
 msgstr "Publish menu"
 
@@ -2669,7 +2669,7 @@ msgstr "Last editor"
 msgid "다시 로그인"
 msgstr "Sign in again"
 
-#: components/studio/draft-editor.tsx:675
+#: components/studio/draft-editor.tsx:678
 msgid "빈칸 {emptyBlankCount}개"
 msgstr "{emptyBlankCount, plural, one {# blank} other {# blanks}}"
 
@@ -2743,11 +2743,11 @@ msgstr "This commit was excluded because it came from a force push"
 msgid "{total}단계 중 {step}단계"
 msgstr "Step {step} of {total}"
 
-#: components/studio/translation-status.tsx:35
+#: components/studio/translation-status.tsx:34
 msgid "번역 결과가 원문 구조와 맞지 않았습니다"
 msgstr "The translation didn't match the original's structure"
 
-#: components/studio/translation-status.tsx:27
+#: components/studio/translation-status.tsx:26
 msgid "이용이 제한된 계정은 번역을 요청할 수 없습니다"
 msgstr "Restricted accounts can't request translations"
 
@@ -2760,7 +2760,7 @@ msgstr "Entries"
 msgid "feat: 이미지 지연 로딩 적용"
 msgstr "feat: apply lazy image loading"
 
-#: components/studio/translation-status.tsx:24
+#: components/studio/translation-status.tsx:23
 msgid "지금은 번역 기능을 쓸 수 없습니다"
 msgstr "Translation is not available right now"
 
@@ -2801,7 +2801,7 @@ msgstr "Created"
 msgid "GitHub 로 이동 중..."
 msgstr "Redirecting to GitHub..."
 
-#: components/studio/draft-editor.tsx:472
+#: components/studio/draft-editor.tsx:475
 msgid "복사했습니다"
 msgstr "Copied"
 
@@ -2817,9 +2817,9 @@ msgstr "System text embeds the option table as it was when saved. Editing the to
 msgid "comlog 가 꺼져 있어 회차를 볼 수만 있습니다. 저장소 설정에서 다시 켤 수 있어요."
 msgstr "comlog is off, so entries are view-only. You can turn it back on in the repository settings."
 
-#: components/studio/publish-actions.tsx:347
-#: components/studio/publish-actions.tsx:378
-#: components/studio/publish-actions.tsx:382
+#: components/studio/publish-actions.tsx:355
+#: components/studio/publish-actions.tsx:386
+#: components/studio/publish-actions.tsx:390
 msgid "게시 취소"
 msgstr "Unpublish"
 
@@ -2837,12 +2837,12 @@ msgstr "Job details"
 msgid "추가"
 msgstr "Add"
 
-#: components/studio/translation-status.tsx:28
+#: components/studio/translation-status.tsx:27
 msgid "AI 기능이 잠시 중지돼 있어 번역을 요청할 수 없습니다"
 msgstr "AI features are paused, so translations can't be requested"
 
 #. placeholder {0}: i18n._(ERROR_MESSAGES[rejection])
-#: components/studio/translation-status.tsx:201
+#: components/studio/translation-status.tsx:211
 msgid "번역을 요청하지 못했습니다: {0}"
 msgstr "Couldn't request a translation: {0}"
 
@@ -2854,7 +2854,7 @@ msgstr "Expand default options"
 msgid "키"
 msgstr "Key"
 
-#: components/studio/draft-editor.tsx:481
+#: components/studio/draft-editor.tsx:484
 #: lib/generation/blank-questions.ts:14
 msgid "이 부분에 결과나 수치를 작성해 주세요"
 msgstr "Write the results or numbers here"
@@ -2893,7 +2893,7 @@ msgstr "By plan"
 msgid "이용이 제한된 계정이라 로그인할 수 없어요."
 msgstr "This account has been restricted and can't sign in."
 
-#: components/studio/draft-editor.tsx:659
+#: components/studio/draft-editor.tsx:662
 msgid "초안 편집"
 msgstr "Draft editor"
 
@@ -2946,7 +2946,7 @@ msgstr "Post type"
 msgid "이미지를 너무 자주 올렸습니다. 잠시 후 다시 시도해 주세요."
 msgstr "You've uploaded images too often. Please try again shortly."
 
-#: components/studio/draft-editor.tsx:493
+#: components/studio/draft-editor.tsx:496
 msgid "그대로 넣기"
 msgstr "Insert as is"
 
@@ -2999,7 +2999,7 @@ msgstr "We couldn't process your request. Please try again in a moment."
 msgid "예시"
 msgstr "Example"
 
-#: components/studio/draft-editor.tsx:492
+#: components/studio/draft-editor.tsx:495
 msgid "AI 로 다듬기"
 msgstr "Refine with AI"
 
@@ -3054,7 +3054,7 @@ msgstr "Show GitHub profile photo and link"
 msgid "길이"
 msgstr "Length"
 
-#: components/studio/draft-editor.tsx:472
+#: components/studio/draft-editor.tsx:475
 msgid "코드 복사"
 msgstr "Copy code"
 
@@ -3163,7 +3163,7 @@ msgstr "You can add up to {MAX_REFERENCE_LINKS} reference links."
 
 #: components/auth/commit-to-draft-motion.tsx:141
 #: components/main/sample-draft-editor.tsx:81
-#: components/studio/publish-actions.tsx:285
+#: components/studio/publish-actions.tsx:293
 #: components/studio/publish-dialog.tsx:155
 #: components/studio/publish-dialog.tsx:316
 msgid "게시하기"
@@ -3187,7 +3187,7 @@ msgstr "Loading more repositories..."
 msgid "접근 권한이 없거나 설치에 포함되지 않은 저장소입니다."
 msgstr "You don't have access to this repository, or it isn't part of the installation."
 
-#: components/studio/publish-actions.tsx:283
+#: components/studio/publish-actions.tsx:291
 #: components/studio/publish-dialog.tsx:155
 #: components/studio/publish-dialog.tsx:316
 msgid "다시 게시"
@@ -3307,7 +3307,7 @@ msgstr "AI tech blog drafts from your commits"
 msgid "기본값 사용"
 msgstr "Using default"
 
-#: components/studio/draft-editor.tsx:494
+#: components/studio/draft-editor.tsx:497
 msgid "지우기"
 msgstr "Remove"
 
@@ -3324,7 +3324,7 @@ msgstr "Project intro"
 msgid "글머리 기호 목록"
 msgstr "Bulleted list"
 
-#: components/studio/translation-status.tsx:144
+#: components/studio/translation-status.tsx:154
 msgid "다시 번역"
 msgstr "Translate again"
 
@@ -3344,7 +3344,7 @@ msgstr "Names cannot contain tabs or line breaks."
 msgid "수정 시각"
 msgstr "Modified at"
 
-#: components/studio/publish-actions.tsx:327
+#: components/studio/publish-actions.tsx:335
 msgid "글 보기"
 msgstr "View post"
 
@@ -3476,7 +3476,7 @@ msgstr "Unban"
 msgid "경험"
 msgstr "Experience"
 
-#: components/studio/translation-status.tsx:33
+#: components/studio/translation-status.tsx:32
 msgid "번역 시간이 초과됐습니다"
 msgstr "The translation timed out"
 
@@ -3488,7 +3488,7 @@ msgstr "Deleting your account permanently removes your account, drafts, publishe
 msgid "제목 또는 작성자"
 msgstr "Title or author"
 
-#: components/studio/translation-status.tsx:175
+#: components/studio/translation-status.tsx:185
 msgid "{language} 번역본은 이전 원문 기준입니다"
 msgstr "The {language} translation is based on the previous original"
 
@@ -3547,7 +3547,7 @@ msgstr "Open commit history"
 msgid "다음 초기화"
 msgstr "the next reset"
 
-#: components/studio/translation-status.tsx:29
+#: components/studio/translation-status.tsx:28
 msgid "글이 길어 번역할 수 없습니다 (코드 제외 30,000자까지)"
 msgstr "The post is too long to translate (up to 30,000 characters, excluding code)"
 
@@ -3608,7 +3608,7 @@ msgstr "Select a repository first"
 msgid "아직 게시된 글이 없습니다"
 msgstr "No posts have been published yet"
 
-#: components/studio/translation-status.tsx:30
+#: components/studio/translation-status.tsx:29
 msgid "오늘 번역 요청 횟수(10회)를 모두 썼습니다"
 msgstr "You've used all 10 translation requests for today"
 

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { translateAfterPublish } from '@/lib/translation/after-publish';
+import {
+  getPublishRejection,
+  translateAfterPublish,
+} from '@/lib/translation/after-publish';
 
 const input = {
   userId: 'u1',
@@ -60,5 +63,19 @@ describe('translateAfterPublish', () => {
       ),
     ).toBe('runner_unavailable');
     expect(onError).toHaveBeenCalledWith(error);
+  });
+});
+
+describe('getPublishRejection', () => {
+  it('번역 요청이 거절됐을 때만 사유를 돌려줌 (편집기에 머물러 사유를 보임)', () => {
+    expect(getPublishRejection('daily_limit')).toBe('daily_limit');
+    expect(getPublishRejection('runner_unavailable')).toBe(
+      'runner_unavailable',
+    );
+  });
+
+  it('요청했거나 번역을 고르지 않았으면 null (게시된 글로 이동)', () => {
+    expect(getPublishRejection('requested')).toBeNull();
+    expect(getPublishRejection(null)).toBeNull();
   });
 });
