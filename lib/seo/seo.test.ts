@@ -44,21 +44,20 @@ describe('buildLocalizedAlternates', () => {
 
 describe('buildSitemapEntries', () => {
   const updatedAt = new Date('2026-11-10T00:00:00Z');
+  const translatedAt = new Date('2026-11-12T00:00:00Z');
   const entries = buildSitemapEntries(ORIGIN, [
     {
       id: 'a1B2c3D4e5',
       sourceLocale: 'en',
-      languages: [{ locale: 'en', slug: '한글 제목' }],
-      updatedAt,
+      languages: [{ locale: 'en', slug: '한글 제목', updatedAt }],
     },
     {
       id: 'b1B2c3D4e5',
       sourceLocale: 'ko',
       languages: [
-        { locale: 'ko', slug: '원문' },
-        { locale: 'en', slug: 'original' },
+        { locale: 'ko', slug: '원문', updatedAt },
+        { locale: 'en', slug: 'original', updatedAt: translatedAt },
       ],
-      updatedAt,
     },
   ]);
 
@@ -89,7 +88,7 @@ describe('buildSitemapEntries', () => {
     });
   });
 
-  it('번역본이 있는 글은 언어 행마다 한 줄, 서로를 hreflang 으로 가리키고 x-default 는 원문', () => {
+  it('번역본이 있는 글은 언어 행마다 한 줄(그 언어 본문의 수정 시각), 서로를 hreflang 으로 가리키고 x-default 는 원문', () => {
     const languages = {
       ko: `https://comdraft.dev/ko/posts/${encodeURIComponent('원문-b1B2c3D4e5')}`,
       en: 'https://comdraft.dev/en/posts/original-b1B2c3D4e5',
@@ -105,7 +104,7 @@ describe('buildSitemapEntries', () => {
       },
       {
         url: languages.en,
-        lastModified: updatedAt,
+        lastModified: translatedAt,
         changeFrequency: 'monthly',
         alternates: { languages },
       },

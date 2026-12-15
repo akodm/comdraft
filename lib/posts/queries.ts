@@ -260,9 +260,10 @@ export const listPublicPostPaths = async (): Promise<SitemapPost[]> => {
     .select({
       id: post.id,
       sourceLocale: post.locale,
-      updatedAt: post.updatedAt,
       locale: postTranslation.locale,
       slug: postTranslation.slug,
+      // 언어 행의 수정 시각 (번역본은 원문을 다시 게시해도 번역을 다시 해야 바뀜)
+      updatedAt: postTranslation.updatedAt,
     })
     .from(post)
     .innerJoin(postTranslation, eq(postTranslation.postId, post.id))

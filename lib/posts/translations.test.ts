@@ -92,47 +92,46 @@ describe('sortPostLanguages', () => {
 
 describe('groupPostLanguages', () => {
   const at = new Date('2026-12-01T00:00:00Z');
+  const translatedAt = new Date('2026-12-03T00:00:00Z');
 
-  it('글마다 한 항목으로 묶고 처음 나온 순서(최신순)를 지킨다', () => {
+  it('글마다 한 항목으로 묶고 처음 나온 순서(최신순)를 지키며, 언어마다 그 본문의 수정 시각을 둔다', () => {
     expect(
       groupPostLanguages([
         {
           id: 'p2',
           sourceLocale: 'ko',
-          updatedAt: at,
           locale: 'en',
           slug: 'two',
+          updatedAt: translatedAt,
         },
         {
           id: 'p1',
           sourceLocale: 'en',
-          updatedAt: at,
           locale: 'en',
           slug: 'one',
+          updatedAt: at,
         },
         {
           id: 'p2',
           sourceLocale: 'ko',
-          updatedAt: at,
           locale: 'ko',
           slug: '둘',
+          updatedAt: at,
         },
       ]),
     ).toEqual([
       {
         id: 'p2',
         sourceLocale: 'ko',
-        updatedAt: at,
         languages: [
-          { locale: 'ko', slug: '둘' },
-          { locale: 'en', slug: 'two' },
+          { locale: 'ko', slug: '둘', updatedAt: at },
+          { locale: 'en', slug: 'two', updatedAt: translatedAt },
         ],
       },
       {
         id: 'p1',
         sourceLocale: 'en',
-        updatedAt: at,
-        languages: [{ locale: 'en', slug: 'one' }],
+        languages: [{ locale: 'en', slug: 'one', updatedAt: at }],
       },
     ]);
   });
