@@ -29,7 +29,9 @@ import {
   type AuthorDisplaySettings,
   type AuthorIdentity,
 } from '@/lib/posts/author-display';
+import { isLocale, type Locale } from '@/lib/i18n/config';
 import { originalTranslationOf } from '@/lib/posts/translation-sql';
+import { isTranslationEnabled } from '@/lib/translation/rules';
 import { isDraftDocument } from '@/lib/studio/draft-content';
 import {
   DEFAULT_PROMPT_OPTIONS,
@@ -93,6 +95,18 @@ export interface StudioDraftSummary {
   createdAt: Date;
 }
 
+// 게시 창의 번역 요청 정보
+export interface PublishTranslation {
+  // 번역 기능을 쓸 수 있음 (실행기가 설정됐고 일반 글)
+  enabled: boolean;
+  // 원문 언어 기본값: 게시된 글은 지금 원문 언어, 아니면 초안을 AI 가 쓴 언어 (없으면 null → 화면 언어)
+  sourceLocale: Locale | null;
+  // 번역 체크 기본값 (커밋 트리거·저장소 설정이 켠 초안)
+  requested: boolean;
+  // 이미 AI 번역본이 있음 (다시 게시하면서 번역을 끄면 안내)
+  hasTranslation: boolean;
+}
+
 // 편집기에서 여는 초안
 export interface StudioDraft extends Omit<
   StudioDraftSummary,
@@ -118,6 +132,8 @@ export interface StudioDraft extends Omit<
   projectVisibility: ComlogVisibility | null;
   // comlog 회차일 때 프로젝트 주소 조각 (게시한 회차의 공개 주소용, 일반 글은 null)
   comlogProject: { id: string; slug: string } | null;
+  // 게시 창의 번역 요청 (원문 언어 기본값, 번역 체크 기본값, 기존 번역본 유무)
+  publishTranslation: PublishTranslation;
   // 최근 완료된 초안 작성 작업이 쓴 커밋 (회차를 열 때 커밋 목록에서 미리 고름, 없으면 빈 배열)
   appliedShas: string[];
 }
@@ -355,6 +371,7 @@ export const getStudioDraft = async (
       postId: post.id,
       // 게시글 링크는 원문 주소
       postSlug: postTranslation.slug,
+      postLocale: postTranslation.locale,
       authorDisplay: post.authorDisplay,
       authorNickname: post.authorNickname,
       showAuthorProfile: post.showAuthorProfile,
@@ -380,6 +397,7 @@ export const getStudioDraft = async (
   const {
     postId,
     postSlug,
+    postLocale,
     authorDisplay,
     authorNickname,
     showAuthorProfile,
@@ -400,6 +418,8 @@ export const getStudioDraft = async (
     publishAuthor,
     project,
     appliedShas,
+    draftLocale,
+    hasTranslation,
   ] = await Promise.all([
     // id 가 없는 빈칸(기능 추가 전 본문)에 id 를 붙여 저장 (빈칸 채우기는 저장된 id 로 찾음)
     isDraftDocument(row.content) ? persistBlankIds(row.id, row.content) : null,
@@ -412,6 +432,8 @@ export const getStudioDraft = async (
       ? getComlogProject(userId, repositoryId)
       : Promise.resolve(null),
     getAppliedShas(userId, row.id),
+    postLocale ? Promise.resolve(null) : getLatestDraftLocale(row.id),
+    postId ? hasMachineTranslation(postId) : Promise.resolve(false),
   ]);
 
   return {
@@ -436,5 +458,41 @@ export const getStudioDraft = async (
     projectVisibility: project?.visibility ?? null,
     comlogProject: project && { id: project.id, slug: project.slug },
     appliedShas,
+    publishTranslation: {
+      enabled: row.kind === 'post' && isTranslationEnabled(),
+      sourceLocale: postLocale ?? draftLocale,
+      requested: false,
+      hasTranslation,
+    },
   };
+};
+
+// 초안을 AI 가 마지막으로 쓴 언어 (초안 작성 작업 기준, 없거나 알 수 없으면 null)
+const getLatestDraftLocale = async (
+  draftId: string,
+): Promise<Locale | null> => {
+  const [job] = await db
+    .select({ locale: draftPrompt.locale })
+    .from(draftPrompt)
+    .where(and(eq(draftPrompt.draftId, draftId), eq(draftPrompt.kind, 'draft')))
+    .orderBy(desc(draftPrompt.createdAt))
+    .limit(1);
+
+  return isLocale(job?.locale) ? job.locale : null;
+};
+
+// 게시글에 AI 번역본이 있는지
+const hasMachineTranslation = async (postId: string): Promise<boolean> => {
+  const [row] = await db
+    .select({ postId: postTranslation.postId })
+    .from(postTranslation)
+    .where(
+      and(
+        eq(postTranslation.postId, postId),
+        eq(postTranslation.origin, 'machine'),
+      ),
+    )
+    .limit(1);
+
+  return row !== undefined;
 };

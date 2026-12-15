@@ -32,6 +32,9 @@ import {
 } from '@/components/studio/image-upload';
 import { useStudio } from '@/components/studio/studio-context';
 import PublishActions from '@/components/studio/publish-actions';
+import TranslationStatus, {
+  type TranslationOutcomeEvent,
+} from '@/components/studio/translation-status';
 import { PROSE_CLASS } from '@/components/shared/prose';
 import { resolvePublishState } from '@/components/studio/publish-state';
 import { OUTLINE_BUTTON_CLASS } from '@/components/studio/studio-styles';
@@ -442,6 +445,14 @@ const DraftEditor = ({
   const { t, i18n } = useLingui();
   const { draftPublishStates, draftStatuses } = useStudio();
   const images = usePendingImages(repositoryId);
+  // 게시 직후 번역 요청 결과 (어느 초안의 결과인지 함께, 다른 초안을 열면 쓰지 않음)
+  const [translationOutcome, setTranslationOutcome] = useState<
+    (TranslationOutcomeEvent & { draftId: string }) | null
+  >(null);
+  const outcomeForDraft =
+    translationOutcome && translationOutcome.draftId === draft?.id
+      ? translationOutcome
+      : null;
   const { insertFiles, isAllowedSrc, uploadEditorImages, showNotice } = images;
   // 자동 저장이 끝날 때 / 빈칸의 AI 로 다듬기를 누를 때 부를 함수 (편집기 확장은 초안마다 한 번 만들어 ref 로 넘김)
   const savedHandlerRef = useRef<(() => void) | null>(null);
@@ -704,6 +715,10 @@ const DraftEditor = ({
             settle={settle}
             uploadImages={uploadImagesForPublish}
             onResave={schedule}
+            onTranslationResult={(postId, outcome) =>
+              draft &&
+              setTranslationOutcome({ draftId: draft.id, postId, outcome })
+            }
           />
         </div>
       </div>
@@ -720,6 +735,11 @@ const DraftEditor = ({
           </p>
         )}
       </div>
+      <TranslationStatus
+        postId={draft?.post?.id ?? outcomeForDraft?.postId ?? null}
+        enabled={draft?.publishTranslation.enabled ?? false}
+        lastOutcome={outcomeForDraft}
+      />
       {/* 모바일은 내용 높이가 최소 높이, 남는 높이가 있으면 채움 / PC 는 이 영역만 스크롤 */}
       <div
         ref={scrollAreaRef}
