@@ -453,6 +453,9 @@ const DraftEditor = ({
     translationOutcome && translationOutcome.draftId === draft?.id
       ? translationOutcome
       : null;
+  // 게시를 마치고 게시된 글로 이동하는 초안 (이동 중에 번역 상태 줄이 서버를 부르면 새 주소에서 실패함)
+  const [leavingDraftId, setLeavingDraftId] = useState<string | null>(null);
+  const isLeaving = draft !== null && leavingDraftId === draft.id;
   const { insertFiles, isAllowedSrc, uploadEditorImages, showNotice } = images;
   // 자동 저장이 끝날 때 / 빈칸의 AI 로 다듬기를 누를 때 부를 함수 (편집기 확장은 초안마다 한 번 만들어 ref 로 넘김)
   const savedHandlerRef = useRef<(() => void) | null>(null);
@@ -715,10 +718,11 @@ const DraftEditor = ({
             settle={settle}
             uploadImages={uploadImagesForPublish}
             onResave={schedule}
-            onTranslationResult={(postId, outcome) =>
+            onTranslationRejected={(postId, outcome) =>
               draft &&
               setTranslationOutcome({ draftId: draft.id, postId, outcome })
             }
+            onLeave={() => draft && setLeavingDraftId(draft.id)}
           />
         </div>
       </div>
@@ -737,7 +741,7 @@ const DraftEditor = ({
       </div>
       <TranslationStatus
         postId={draft?.post?.id ?? outcomeForDraft?.postId ?? null}
-        enabled={draft?.publishTranslation.enabled ?? false}
+        enabled={(draft?.publishTranslation.enabled ?? false) && !isLeaving}
         lastOutcome={outcomeForDraft}
       />
       {/* 모바일은 내용 높이가 최소 높이, 남는 높이가 있으면 채움 / PC 는 이 영역만 스크롤 */}

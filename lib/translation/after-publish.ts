@@ -42,3 +42,13 @@ export async function translateAfterPublish(
     return 'runner_unavailable';
   }
 }
+
+/**
+ * 게시 뒤 편집기에 머물러 보일 번역 거절 사유 (없으면 null: 게시된 글로 이동)
+ * - 요청했거나 번역을 고르지 않았으면 이동하므로 편집기의 번역 상태 줄은 다시 읽지 않음
+ *   (이동이 시작된 뒤 부른 서버 액션은 새 주소에서 찾지 못해 실패함)
+ */
+export const getPublishRejection = (
+  outcome: PublishTranslationOutcome,
+): TranslationErrorCode | null =>
+  outcome === null || outcome === 'requested' ? null : outcome;

@@ -29,7 +29,8 @@ import type { AuthorDisplaySettings } from '@/lib/posts/author-display';
 import { checkPublishable } from '@/lib/posts/post-content';
 import { getPostPath } from '@/lib/posts/post-path';
 import type { StudioDraft } from '@/lib/studio/queries';
-import type { PublishTranslationOutcome } from '@/lib/translation/after-publish';
+import { getPublishRejection } from '@/lib/translation/after-publish';
+import type { TranslationErrorCode } from '@/lib/translation/contract';
 import { reportError } from '@/lib/observability/report-error';
 
 const DEFAULT_VISIBILITY: PostVisibility = 'public';
@@ -76,11 +77,10 @@ interface PublishActionsProps {
   uploadImages: () => Promise<boolean>;
   // 게시하지 못했을 때 버려진 대기 저장을 다시 예약
   onResave: (editor: Editor) => void;
-  // 게시 결과의 번역 요청 결과 (상태 줄이 진행 상태나 거절 사유를 보임)
-  onTranslationResult: (
-    postId: string,
-    outcome: PublishTranslationOutcome,
-  ) => void;
+  // 게시는 됐지만 번역 요청이 거절됨 (편집기에 머물고 상태 줄이 사유를 보임)
+  onTranslationRejected: (postId: string, code: TranslationErrorCode) => void;
+  // 게시를 마치고 게시된 글로 이동하기 직전 (편집기가 서버를 더 부르지 않도록)
+  onLeave: () => void;
 }
 
 type OpenDialog = 'publish' | 'unpublish' | null;
@@ -98,7 +98,8 @@ const PublishActions = ({
   settle,
   uploadImages,
   onResave,
-  onTranslationResult,
+  onTranslationRejected,
+  onLeave,
 }: PublishActionsProps) => {
   const { t } = useLingui();
   const locale = useLocale();
@@ -182,6 +183,13 @@ const PublishActions = ({
       );
 
       if (result.status === 'published') {
+        const rejection = getPublishRejection(result.translation);
+
+        // 이동할 때는 아래 게시 상태 반영이 번역 상태 줄의 읽기를 부르지 않도록 먼저 알림
+        if (!rejection) {
+          onLeave();
+        }
+
         // 게시가 저장한 제목과 게시 상태를 화면(사이드바, 메뉴)에 바로 반영
         setDraftTitle(draft.id, result.title);
         setDraftPublishState(draft.id, {
@@ -193,10 +201,10 @@ const PublishActions = ({
           },
         });
         setOpenDialog(null);
-        onTranslationResult(result.id, result.translation);
 
         // 번역 요청이 거절됐으면 사유를 보이도록 편집기에 머묾 (글은 게시됨)
-        if (result.translation !== null && result.translation !== 'requested') {
+        if (rejection) {
+          onTranslationRejected(result.id, rejection);
           return;
         }
 
