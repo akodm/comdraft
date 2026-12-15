@@ -239,6 +239,7 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
   const [enabled, setEnabled] = useState(initial.enabled);
   const [prompt, setPrompt] = useState(initial.prompt);
   const [options, setOptions] = useState<PromptOptionsValue>(initial.options);
+  const [translate, setTranslate] = useState(initial.translate);
   const [toggleNotice, setToggleNotice] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<Notice>(null);
   const [isToggling, startToggling] = useTransition();
@@ -295,6 +296,7 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
         const result = await saveAutoDraftSettings(repository.id, {
           prompt,
           options,
+          translate,
         });
 
         if (result.status === 'ok') {
@@ -397,6 +399,31 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
         draftKind="post"
       />
 
+      {initial.translationEnabled && (
+        // 라벨 문구가 Trans 매크로라 린트가 접근 가능한 이름을 찾지 못함
+        // eslint-disable-next-line jsx-a11y/label-has-associated-control
+        <label className="flex cursor-pointer items-start gap-2.5">
+          <input
+            type="checkbox"
+            checked={translate}
+            onChange={(event) => setTranslate(event.target.checked)}
+            className="mt-0.5 accent-brand"
+          />
+          <span className="flex flex-col gap-1">
+            <span className="text-[13px] leading-[normal] font-medium text-ink">
+              <Trans>게시할 때 번역 요청</Trans>
+            </span>
+            <span className="text-[12px] leading-[1.6] break-keep text-ink-faint">
+              <Trans>
+                자동으로 만든 일반 글의 게시 창에서 번역본 함께 게시를 미리
+                체크해 둡니다. 꺼져 있어도 커밋 제목에 translate 를 쓰면 그
+                커밋만 켜집니다.
+              </Trans>
+            </span>
+          </span>
+        </label>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -436,6 +463,14 @@ const SettingsForm = ({ initial }: { initial: Loaded }) => {
         <code className="block rounded bg-white px-3 py-2 font-mono text-[12px] leading-[1.6] break-all text-ink">
           [comdraft] friendly short
         </code>
+        {initial.translationEnabled && (
+          <p className="text-[12px] leading-[1.6] break-keep text-ink-muted">
+            <Trans>
+              translate 를 함께 쓰면 그 일반 글 초안의 게시 창에서 번역본 함께
+              게시가 미리 체크됩니다.
+            </Trans>
+          </p>
+        )}
         <OptionValueTable />
         <TriggerUsageTable comlogEnabled={comlogEnabled === true} />
         <p className="text-[12px] leading-[1.6] break-keep text-ink-muted">

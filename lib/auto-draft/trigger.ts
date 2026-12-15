@@ -12,11 +12,16 @@ import {
 // 커밋 제목 줄 맨 앞에 있어야 하는 트리거 태그 (소문자 고정)
 export const TRIGGER_TAG = '[comdraft]';
 
-// 커밋 메시지로 지정할 수 있는 옵션 (톤·글 종류·길이만)
+// 게시할 때 번역 요청을 켜는 단어 (일반 글 초안의 게시 창 번역 체크박스 기본값)
+export const TRANSLATE_WORD = 'translate';
+
+// 커밋 메시지로 지정할 수 있는 옵션 (톤·글 종류·길이, 게시할 때 번역)
 export interface TriggerOptions {
   tone?: Tone;
   postType?: PostType;
   length?: Length;
+  // translate 단어가 있을 때만 true (없으면 저장소 설정을 따름)
+  translate?: true;
   // 만들 초안 종류 단어 (post·log). 둘 다 없으면 둘 다 false
   targets: { post: boolean; log: boolean };
 }
@@ -45,6 +50,7 @@ export function parseTrigger(message: string): TriggerOptions | null {
 
     if (word === 'post') options.targets.post = true;
     else if (word === 'log') options.targets.log = true;
+    else if (word === TRANSLATE_WORD) options.translate = true;
 
     const tone = pickValue(TONES, word);
     const postType = pickValue(SELECTABLE_POST_TYPES, word);
@@ -61,7 +67,7 @@ export function parseTrigger(message: string): TriggerOptions | null {
 // 기본 옵션 위에 트리거에서 지정된 값만 덮어쓴 새 객체 (필수 블록·모델은 그대로)
 export function mergeTriggerOptions(
   base: PromptOptions,
-  trigger: Omit<TriggerOptions, 'targets'>,
+  trigger: Omit<TriggerOptions, 'targets' | 'translate'>,
 ): PromptOptions {
   return {
     ...base,
@@ -69,6 +75,15 @@ export function mergeTriggerOptions(
     postType: trigger.postType ?? base.postType,
     length: trigger.length ?? base.length,
   };
+}
+
+// 이 초안을 게시할 때 번역을 요청할지: 일반 글만, 트리거 단어나 저장소 설정 중 하나라도 켜져 있으면
+export function shouldTranslateOnPublish(
+  kind: DraftKind,
+  trigger: Pick<TriggerOptions, 'translate'>,
+  settingTranslate: boolean,
+): boolean {
+  return kind === 'post' && (trigger.translate === true || settingTranslate);
 }
 
 // 트리거 단어와 저장소의 comlog 사용 여부로 만들 초안 종류를 정함 (순서 고정: post, comlog)
