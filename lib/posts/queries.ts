@@ -33,6 +33,7 @@ import {
 } from '@/lib/posts/translations';
 import type { SitemapPost } from '@/lib/seo/sitemap';
 import {
+  getPostListLanguage,
   POST_LIST_PAGE_SIZE,
   type PostListFilters,
 } from '@/lib/posts/post-list';
@@ -205,8 +206,8 @@ export interface PostListPage {
 
 /**
  * 게시글 목록 한 쪽 (공개 글만, 처음 게시한 시각 최신순, 쪽 번호 기반)
- * - 언어 필터가 걸리면 그 언어 본문이 있는 글만 (post_translation 행 존재)
- * - 제목·요약은 필터 언어 → 화면 언어 → 원문 순서로 고른 행
+ * - 고른 언어(없으면 화면 언어) 본문이 있는 글만 (post_translation 행 존재)
+ * - 제목·요약은 그 언어 행
  * - 같은 시각이면 ID 역순으로 정렬해 쪽 사이에 빠지거나 겹치는 글이 없음
  * - 썸네일은 본문 전체를 가져오지 않고 DB 에서 원문 본문의 첫 이미지 주소만 뽑음 (번역은 이미지 주소를 바꾸지 않음)
  */
@@ -215,10 +216,8 @@ export const getPostListPage = async (
   filters: PostListFilters,
   locale: Locale,
 ): Promise<PostListPage> => {
-  const where = and(
-    listedPostCondition(),
-    filters.language ? hasTranslationIn(filters.language) : undefined,
-  );
+  const language = getPostListLanguage(filters, locale);
+  const where = and(listedPostCondition(), hasTranslationIn(language));
   const source = alias(postTranslation, 'source');
   const preferred = alias(postTranslation, 'preferred');
 
@@ -236,10 +235,7 @@ export const getPostListPage = async (
       .innerJoin(source, originalTranslationOf(source))
       .leftJoin(
         preferred,
-        and(
-          eq(preferred.postId, post.id),
-          eq(preferred.locale, filters.language ?? locale),
-        ),
+        and(eq(preferred.postId, post.id), eq(preferred.locale, language)),
       )
       .where(where)
       .orderBy(desc(post.publishedAt), desc(post.id))

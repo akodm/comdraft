@@ -73,11 +73,11 @@ export const getPaginationItems = (
  * - 필터를 늘릴 때는 여기에 항목을 더하고 parsePostListFilters·getPostListHref 에 파라미터를 추가
  */
 export interface PostListFilters {
-  // 본문이 있는 언어 (그 언어의 post_translation 행이 있는 글), null 이면 전체
+  // 화면 언어 대신 고른 언어 (그 언어의 post_translation 행이 있는 글), null 이면 화면 언어
   language: Locale | null;
 }
 
-// 필터를 걸지 않은 상태 (기본값)
+// 따로 고른 필터가 없는 상태 (기본값: 화면 언어 글)
 export const EMPTY_POST_LIST_FILTERS: PostListFilters = { language: null };
 
 // 언어 필터 검색 파라미터 이름 (화면 언어인 경로의 [lang] 과 구분)
@@ -86,20 +86,48 @@ export const LANGUAGE_PARAM = 'language';
 type SearchParamValue = string | string[] | undefined;
 
 /**
- * 주소의 검색 파라미터를 목록 필터로 (지원하지 않는 값은 걸지 않은 것으로, 여러 번 오면 첫 값 기준)
- * @example parsePostListFilters({ language: 'en' }) // { language: 'en' }
- * @example parsePostListFilters({ language: 'fr' }) // { language: null }
+ * 주소의 검색 파라미터를 목록 필터로 (여러 번 오면 첫 값 기준)
+ * - 지원하지 않는 값이나 화면 언어와 같은 언어는 고르지 않은 것으로 (기본이 화면 언어라 주소를 하나로)
+ * @example parsePostListFilters({ language: 'en' }, 'ko') // { language: 'en' }
+ * @example parsePostListFilters({ language: 'ko' }, 'ko') // { language: null }
+ * @example parsePostListFilters({ language: 'fr' }, 'ko') // { language: null }
  */
 export const parsePostListFilters = (
   searchParams: Record<string, SearchParamValue>,
+  locale: Locale,
 ): PostListFilters => {
   const value = searchParams[LANGUAGE_PARAM];
   const language = Array.isArray(value) ? value[0] : value;
 
-  return { language: isLocale(language) ? language : null };
+  return {
+    language: isLocale(language) && language !== locale ? language : null,
+  };
 };
 
-/** 걸린 필터가 하나라도 있는지 (검색 노출, 빈 목록 문구 판단용) */
+/**
+ * 목록에 보여 줄 글의 언어 (고른 언어, 없으면 화면 언어)
+ * @example getPostListLanguage({ language: null }, 'ko') // 'ko'
+ */
+export const getPostListLanguage = (
+  filters: PostListFilters,
+  locale: Locale,
+): Locale => filters.language ?? locale;
+
+/**
+ * 언어를 고른 필터 (화면 언어를 고르면 파라미터 없는 기본 상태로)
+ * @example selectPostListLanguage({ language: null }, 'en', 'ko') // { language: 'en' }
+ * @example selectPostListLanguage({ language: 'en' }, 'ko', 'ko') // { language: null }
+ */
+export const selectPostListLanguage = (
+  filters: PostListFilters,
+  language: Locale,
+  locale: Locale,
+): PostListFilters => ({
+  ...filters,
+  language: language === locale ? null : language,
+});
+
+/** 기본(화면 언어)과 다른 필터가 걸렸는지 (검색 노출, 모바일 필터 표시 판단용) */
 export const hasActivePostListFilters = (filters: PostListFilters) =>
   filters.language !== null;
 

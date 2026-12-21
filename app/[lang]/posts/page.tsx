@@ -36,7 +36,9 @@ export async function generateMetadata({
   const i18n = await initLingui();
   const locale = await getLocale();
   const params = await searchParams;
-  const isFiltered = hasActivePostListFilters(parsePostListFilters(params));
+  const isFiltered = hasActivePostListFilters(
+    parsePostListFilters(params, locale),
+  );
   const page = isFiltered ? 1 : parsePageParam(params.page);
   const origin = getSiteOrigin();
   const title = i18n._(POSTS_TITLE);
@@ -69,24 +71,26 @@ export async function generateMetadata({
  * 게시글 목록 (공개 글 최신순, 30개씩 번호 페이지네이션)
  * - 화면에는 목록만 (제목·설명 문구 없이, 접근성용 숨김 제목만)
  * - page 가 양의 정수가 아니면 1쪽, 마지막 쪽보다 크면 404
- * - 필터(언어)는 주소의 검색 파라미터로, 화면 언어와 별개 (PC 오른쪽 패널, 모바일 사이드바)
+ * - 필터(언어)는 주소의 검색 파라미터로 (PC 오른쪽 패널, 모바일 사이드바)
+ *   언어는 기본이 화면 언어, 다른 언어를 고르면 ?language= 로
  */
 export default async function PostsPage({ searchParams }: PostsPageProps) {
   await initLingui();
+  const locale = await getLocale();
   const params = await searchParams;
   const page = parsePageParam(params.page);
-  const filters = parsePostListFilters(params);
+  const filters = parsePostListFilters(params, locale);
   const isFiltered = hasActivePostListFilters(filters);
   const [session, { posts, totalPages }] = await Promise.all([
     getSession(),
-    getPostListPage(page, filters, await getLocale()),
+    getPostListPage(page, filters, locale),
   ]);
 
   if (totalPages > 0 && page > totalPages) {
     notFound();
   }
 
-  const filterSection = <PostFilterSection filters={filters} />;
+  const filterSection = <PostFilterSection filters={filters} locale={locale} />;
 
   return (
     <PageLayout
@@ -120,11 +124,7 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
             </div>
           ) : (
             <p className="my-auto text-center text-[14px] leading-[1.7] text-ink-muted">
-              {isFiltered ? (
-                <Trans>선택한 언어로 게시된 글이 없습니다</Trans>
-              ) : (
-                <Trans>아직 게시된 글이 없습니다</Trans>
-              )}
+              <Trans>선택한 언어로 게시된 글이 없습니다</Trans>
             </p>
           )}
         </section>
