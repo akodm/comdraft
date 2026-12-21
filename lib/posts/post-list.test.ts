@@ -3,11 +3,13 @@ import {
   EMPTY_POST_LIST_FILTERS,
   getPaginationItems,
   getPostListHref,
+  getPostListLanguage,
   hasActivePostListFilters,
   MAX_PAGE,
   parsePageParam,
   parsePostListFilters,
   POST_LIST_PAGE_SIZE,
+  selectPostListLanguage,
 } from '@/lib/posts/post-list';
 
 describe('parsePageParam', () => {
@@ -91,31 +93,73 @@ describe('getPostListHref', () => {
 });
 
 describe('parsePostListFilters', () => {
-  it('없으면 전체', () => {
-    expect(parsePostListFilters({})).toEqual({ language: null });
+  it('없으면 화면 언어 (따로 고른 언어 없음)', () => {
+    expect(parsePostListFilters({}, 'ko')).toEqual({ language: null });
   });
 
-  it('지원하는 언어는 그 언어', () => {
-    expect(parsePostListFilters({ language: 'en' })).toEqual({
+  it('화면 언어와 다른 지원 언어는 그 언어', () => {
+    expect(parsePostListFilters({ language: 'en' }, 'ko')).toEqual({
       language: 'en',
     });
   });
 
-  it('같은 이름이 여러 번 오면 첫 값 기준', () => {
-    expect(parsePostListFilters({ language: ['ko', 'en'] })).toEqual({
-      language: 'ko',
+  it('화면 언어와 같은 언어는 고르지 않은 것과 같음', () => {
+    expect(parsePostListFilters({ language: 'ko' }, 'ko')).toEqual({
+      language: null,
     });
   });
 
-  it.each(['fr', '', 'KO', 'all'])('지원하지 않는 값은 전체 (%s)', (value) => {
-    expect(parsePostListFilters({ language: value })).toEqual({
+  it('같은 이름이 여러 번 오면 첫 값 기준', () => {
+    expect(parsePostListFilters({ language: ['en', 'ko'] }, 'ko')).toEqual({
+      language: 'en',
+    });
+  });
+
+  it.each(['fr', '', 'KO', 'all'])(
+    '지원하지 않는 값은 화면 언어 (%s)',
+    (value) => {
+      expect(parsePostListFilters({ language: value }, 'ko')).toEqual({
+        language: null,
+      });
+    },
+  );
+});
+
+describe('getPostListLanguage', () => {
+  it('고른 언어가 없으면 화면 언어', () => {
+    expect(getPostListLanguage(EMPTY_POST_LIST_FILTERS, 'en')).toBe('en');
+  });
+
+  it('고른 언어가 있으면 그 언어', () => {
+    expect(getPostListLanguage({ language: 'en' }, 'ko')).toBe('en');
+  });
+});
+
+describe('selectPostListLanguage', () => {
+  it('화면 언어를 고르면 언어 파라미터 없는 필터', () => {
+    expect(selectPostListLanguage({ language: 'en' }, 'ko', 'ko')).toEqual({
       language: null,
     });
+    expect(
+      getPostListHref(
+        1,
+        selectPostListLanguage({ language: 'en' }, 'ko', 'ko'),
+      ),
+    ).toBe('/posts');
+  });
+
+  it('다른 언어를 고르면 그 언어', () => {
+    expect(
+      getPostListHref(
+        1,
+        selectPostListLanguage(EMPTY_POST_LIST_FILTERS, 'en', 'ko'),
+      ),
+    ).toBe('/posts?language=en');
   });
 });
 
 describe('hasActivePostListFilters', () => {
-  it('언어 필터가 걸리면 true', () => {
+  it('화면 언어가 아닌 언어를 고르면 true', () => {
     expect(hasActivePostListFilters({ language: 'en' })).toBe(true);
     expect(hasActivePostListFilters(EMPTY_POST_LIST_FILTERS)).toBe(false);
   });

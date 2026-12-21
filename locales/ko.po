@@ -675,7 +675,7 @@ msgstr "간단하게 시작하고 초안을 만들어 꾸준히 글을 만들어
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:113
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:130
 #: app/[lang]/admin/[adminKey]/(console)/prompts/[jobId]/page.tsx:116
-#: components/posts/filters/language-filter.tsx:58
+#: components/posts/filters/language-filter.tsx:65
 msgid "언어"
 msgstr "언어"
 
@@ -740,7 +740,6 @@ msgstr "조치 기록이 없어요"
 #: app/[lang]/admin/[adminKey]/(console)/page.tsx:125
 #: app/[lang]/admin/[adminKey]/(console)/page.tsx:268
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:97
-#: components/posts/filters/language-filter.tsx:64
 msgid "전체"
 msgstr "전체"
 
@@ -831,7 +830,7 @@ msgstr "커밋은 한 번에 {MAX_GENERATION_COMMITS}개까지 선택할 수 있
 #: app/[lang]/admin/[adminKey]/(console)/page.tsx:265
 #: app/[lang]/admin/[adminKey]/(console)/posts/page.tsx:72
 #: app/[lang]/admin/[adminKey]/(console)/users/[userId]/page.tsx:110
-#: app/[lang]/posts/page.tsx:101
+#: app/[lang]/posts/page.tsx:105
 #: components/admin/admin-sidebar.tsx:30
 #: components/main/mobile-menu.tsx:40
 #: components/main/posts-nav-link.tsx:22
@@ -1872,7 +1871,7 @@ msgstr "커밋에 대한 설명을 프롬프트에 넣어 초안을 만듭니다
 msgid "{sha} 선택 해제"
 msgstr "{sha} 선택 해제"
 
-#: app/[lang]/posts/page.tsx:124
+#: app/[lang]/posts/page.tsx:127
 msgid "선택한 언어로 게시된 글이 없습니다"
 msgstr "선택한 언어로 게시된 글이 없습니다"
 
@@ -3252,7 +3251,7 @@ msgstr "작업 기록"
 msgid "비공개 저장소"
 msgstr "비공개 저장소"
 
-#: components/posts/filters/language-filter.tsx:59
+#: components/posts/filters/language-filter.tsx:66
 msgid "게시글 언어"
 msgstr "게시글 언어"
 
@@ -3603,10 +3602,6 @@ msgstr "이미지 올리기"
 #: components/onboarding/repository-connect-form.tsx:164
 msgid "저장소를 먼저 선택하세요"
 msgstr "저장소를 먼저 선택하세요"
-
-#: app/[lang]/posts/page.tsx:126
-msgid "아직 게시된 글이 없습니다"
-msgstr "아직 게시된 글이 없습니다"
 
 #: components/studio/translation-status.tsx:29
 msgid "오늘 번역 요청 횟수(10회)를 모두 썼습니다"

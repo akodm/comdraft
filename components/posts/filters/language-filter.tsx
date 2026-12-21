@@ -2,10 +2,17 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import PostFilterGroup from '@/components/posts/filters/post-filter-group';
 import LocalizedLink from '@/components/shared/localized-link';
 import { LOCALE_LABELS, LOCALES, type Locale } from '@/lib/i18n/config';
-import { getPostListHref, type PostListFilters } from '@/lib/posts/post-list';
+import {
+  getPostListHref,
+  getPostListLanguage,
+  selectPostListLanguage,
+  type PostListFilters,
+} from '@/lib/posts/post-list';
 
 interface LanguageFilterProps {
   filters: PostListFilters;
+  // 화면 언어 (따로 고르지 않았을 때 선택된 언어)
+  locale: Locale;
 }
 
 interface LanguageOptionProps {
@@ -44,32 +51,29 @@ const LanguageOption = ({
 );
 
 /**
- * 게시글 언어 필터 (전체 + 서비스가 제공하는 언어)
- * - 화면 언어와 별개로 그 언어 본문(원문 또는 번역)이 있는 글로 거름
+ * 게시글 언어 필터 (서비스가 제공하는 언어 중 하나, 기본은 화면 언어)
+ * - 그 언어 본문(원문 또는 번역)이 있는 글로 거름
+ * - 화면 언어를 고르면 언어 파라미터 없는 주소, 다른 언어는 ?language= 로
  * - 고르면 다른 필터는 유지한 채 1쪽으로 이동
  * - 언어 이름은 번역하지 않고 각 언어의 자기 이름으로 표시
  */
-const LanguageFilter = ({ filters }: LanguageFilterProps) => {
+const LanguageFilter = ({ filters, locale }: LanguageFilterProps) => {
   const { t } = useLingui();
-  const hrefFor = (language: Locale | null) =>
-    getPostListHref(1, { ...filters, language });
+  const selected = getPostListLanguage(filters, locale);
 
   return (
     <PostFilterGroup legend={<Trans>언어</Trans>}>
       <ul aria-label={t`게시글 언어`} className="flex flex-col gap-0.5">
-        <LanguageOption
-          href={hrefFor(null)}
-          isSelected={filters.language === null}
-        >
-          {t`전체`}
-        </LanguageOption>
-        {LOCALES.map((locale) => (
+        {LOCALES.map((language) => (
           <LanguageOption
-            key={locale}
-            href={hrefFor(locale)}
-            isSelected={filters.language === locale}
+            key={language}
+            href={getPostListHref(
+              1,
+              selectPostListLanguage(filters, language, locale),
+            )}
+            isSelected={selected === language}
           >
-            {LOCALE_LABELS[locale]}
+            {LOCALE_LABELS[language]}
           </LanguageOption>
         ))}
       </ul>
